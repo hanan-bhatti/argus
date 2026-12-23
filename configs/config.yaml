@@ -14,14 +14,14 @@ dataset:
   seed: 42
   # Generators included in training/validation/seen-test
   seen_generators:
-    - stable_diffusion_v1_4
-    - midjourney
-    - adm
+    - stable_diffusion_v_1_4
+    - Midjourney
+    - ADM
     - glide
     - wukong
-    - vqdm
+    - VQDM
   # Held-out generator completely excluded from train/val (unseen GAN test)
-  held_out_generator: biggan
+  held_out_generator: BigGAN
   held_out_samples_per_class: 2000  # 2,000 real + 2,000 BigGAN = 4,000 unseen test images
 
 training:
