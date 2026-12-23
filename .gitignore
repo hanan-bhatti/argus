@@ -8,13 +8,10 @@ venv/
 env/
 .pytest_cache/
 
-# Data & ML artifacts (never commit large datasets or weights)
+# Data (never commit large datasets)
 /data/
-/artifacts/
-*.pt
 *.pth
 *.pkl
-*.joblib
 *.onnx
 *.h5
 *.zip

@@ -1,0 +1,76 @@
+{
+  "seen_test": {
+    "num_samples": 6012,
+    "cnn_only_baseline": {
+      "accuracy": 0.9449,
+      "precision": 0.9413,
+      "recall": 0.9491,
+      "f1": 0.9452,
+      "roc_auc": 0.9886,
+      "confusion_matrix": [
+        [
+          2828,
+          178
+        ],
+        [
+          153,
+          2853
+        ]
+      ]
+    },
+    "argus_hybrid": {
+      "accuracy": 0.9503,
+      "precision": 0.9486,
+      "recall": 0.9521,
+      "f1": 0.9504,
+      "roc_auc": 0.9861,
+      "confusion_matrix": [
+        [
+          2851,
+          155
+        ],
+        [
+          144,
+          2862
+        ]
+      ]
+    }
+  },
+  "unseen_BigGAN": {
+    "num_samples": 4000,
+    "cnn_only_baseline": {
+      "accuracy": 0.7415,
+      "precision": 0.9107,
+      "recall": 0.5355,
+      "f1": 0.6744,
+      "roc_auc": 0.9064,
+      "confusion_matrix": [
+        [
+          1895,
+          105
+        ],
+        [
+          929,
+          1071
+        ]
+      ]
+    },
+    "argus_hybrid": {
+      "accuracy": 0.8005,
+      "precision": 0.9305,
+      "recall": 0.6495,
+      "f1": 0.765,
+      "roc_auc": 0.9603,
+      "confusion_matrix": [
+        [
+          1903,
+          97
+        ],
+        [
+          701,
+          1299
+        ]
+      ]
+    }
+  }
+}
