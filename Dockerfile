@@ -16,6 +16,9 @@ COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu && \
     pip install --no-cache-dir -r /app/backend/requirements.txt
 
+# Pre-trust and cache MiDaS_small so Cloud Run starts fast without interactive prompts
+RUN python -c "import torch, pathlib; d=pathlib.Path(torch.hub.get_dir()); d.mkdir(parents=True, exist_ok=True); (d/'trusted_list').write_text('intel-isl_MiDaS\nrwightman_gen-efficientnet-pytorch\n'); torch.hub.load('intel-isl/MiDaS', 'MiDaS_small', trust_repo=True); torch.hub.load('intel-isl/MiDaS', 'transforms', trust_repo=True)"
+
 COPY configs/ /app/configs/
 COPY backend/ /app/backend/
 COPY artifacts/ /app/artifacts/

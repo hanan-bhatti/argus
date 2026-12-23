@@ -77,6 +77,17 @@ class DepthBranch:
 
     def _try_load_midas(self) -> None:
         try:
+            # Avoid interactive (y/N) prompt in Docker/Cloud Run when MiDaS pulls rwightman/gen-efficientnet-pytorch
+            torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
+            trust_list = torch.hub.get_dir() + "/trusted_list"
+            Path(trust_list).parent.mkdir(parents=True, exist_ok=True)
+            with open(trust_list, "a+", encoding="utf-8") as f:
+                f.seek(0)
+                existing = f.read()
+                for repo in ("intel-isl_MiDaS", "rwightman_gen-efficientnet-pytorch"):
+                    if repo not in existing:
+                        f.write(repo + "\n")
+
             self.midas = torch.hub.load("intel-isl/MiDaS", self.midas_model_type, trust_repo=True)
             self.midas.to(self.device).eval()
             midas_transforms = torch.hub.load("intel-isl/MiDaS", "transforms", trust_repo=True)
@@ -86,7 +97,8 @@ class DepthBranch:
                 else midas_transforms.dpt_transform
             )
             self.midas_loaded = True
-        except Exception:
+        except Exception as exc:
+            print(f"[WARN] MiDaS failed to load: {exc}")
             self.midas_loaded = False
 
     def estimate_depth(self, image: Image.Image) -> np.ndarray | None:
