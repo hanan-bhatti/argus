@@ -1,0 +1,15 @@
+.git
+.gitignore
+README.md
+frontend
+notebooks
+/data
+*.zip
+*.tar.gz
+**/__pycache__
+**/*.pyc
+.venv
+venv
+# Explicitly include trained model artifacts for Cloud Run
+!artifacts/
+!artifacts/**

@@ -3,7 +3,7 @@
 README.md
 frontend
 notebooks
-data
+/data
 *.zip
 *.tar.gz
 **/__pycache__
