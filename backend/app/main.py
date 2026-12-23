@@ -1,0 +1,175 @@
+"""FastAPI inference server for Argus Hybrid AI-Generated Image Detection."""
+
+from __future__ import annotations
+
+import io
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import torch
+import yaml
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from PIL import Image
+
+from src.data.transforms import get_eval_transforms
+from src.modules.cnn_model import load_cnn_model
+from src.modules.depth import DepthBranch
+from src.modules.frequency import FrequencyBranch
+from src.modules.fusion import FusionModel
+from src.modules.gradcam import GradCAM, array_to_base64_png
+from src.modules.metadata import inspect_metadata
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+CONFIG_PATH = Path(os.getenv("ARGUS_CONFIG", ROOT_DIR / "configs" / "config.yaml"))
+ENABLE_MIDAS = os.getenv("ARGUS_ENABLE_MIDAS", "true").lower() in ("1", "true", "yes")
+MAX_UPLOAD_BYTES = int(os.getenv("ARGUS_MAX_UPLOAD_MB", "15")) * 1024 * 1024
+
+state: dict[str, Any] = {}
+
+
+def _resolve(path_str: str) -> Path:
+    p = Path(path_str)
+    return p if p.is_absolute() else ROOT_DIR / p
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    cnn_model, cnn_loaded = load_cnn_model(_resolve(cfg["paths"]["cnn_checkpoint"]), device=device)
+    freq_branch = FrequencyBranch(
+        model_path=_resolve(cfg["paths"]["freq_model"]),
+        num_radial_bins=cfg["branches"]["frequency"]["num_radial_bins"],
+    )
+    depth_branch = DepthBranch(
+        model_path=_resolve(cfg["paths"]["depth_model"]),
+        midas_model_type=cfg["branches"]["depth"]["midas_model_type"],
+        device=str(device),
+        enable_midas=ENABLE_MIDAS,
+    )
+    fusion_model = FusionModel(
+        model_path=_resolve(cfg["paths"]["fusion_model"]),
+        thresholds_path=_resolve(cfg["paths"]["thresholds_file"]),
+        default_t_low=cfg["fusion"]["t_low"],
+        default_t_high=cfg["fusion"]["t_high"],
+    )
+
+    state.update(
+        {
+            "cfg": cfg,
+            "device": device,
+            "transform": get_eval_transforms(cfg["dataset"]["image_size"]),
+            "cnn": cnn_model,
+            "cnn_loaded": cnn_loaded,
+            "gradcam": GradCAM(cnn_model),
+            "freq": freq_branch,
+            "depth": depth_branch,
+            "fusion": fusion_model,
+        }
+    )
+    yield
+    state.clear()
+
+
+app = FastAPI(
+    title="Argus API",
+    version="1.0.0",
+    description="Hybrid Explainable AI-Generated Image Detection API",
+    lifespan=lifespan,
+)
+
+allowed_origins = os.getenv("ARGUS_CORS_ORIGINS", "*").split(",")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in allowed_origins],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+def health() -> dict[str, Any]:
+    return {
+        "status": "ok",
+        "device": str(state.get("device", "unknown")),
+        "models_loaded": {
+            "cnn_trained": bool(state.get("cnn_loaded", False)),
+            "frequency_trained": bool(state["freq"].loaded) if "freq" in state else False,
+            "depth_midas": bool(state["depth"].midas_loaded) if "depth" in state else False,
+            "depth_trained": bool(state["depth"].classifier_loaded) if "depth" in state else False,
+            "fusion_trained": bool(state["fusion"].loaded) if "fusion" in state else False,
+        },
+    }
+
+
+@app.post("/predict")
+async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Please upload a valid image file.")
+
+    raw_bytes = await file.read()
+    if len(raw_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail=f"Image exceeds max size of {MAX_UPLOAD_BYTES // (1024*1024)} MB.")
+
+    t0 = time.perf_counter()
+
+    # 1. Inspect metadata BEFORE any resizing
+    metadata_report = inspect_metadata(raw_bytes)
+
+    try:
+        image = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not decode uploaded image.")
+
+    device: torch.device = state["device"]
+    input_tensor = state["transform"](image).unsqueeze(0).to(device)
+    input_tensor.requires_grad_(True)
+
+    # 2. CNN + Grad-CAM
+    s_cnn, overlay = state["gradcam"].generate(input_tensor, image)
+    gradcam_data_uri = array_to_base64_png(overlay)
+
+    # 3. Frequency branch
+    s_freq, freq_report = state["freq"].score(image)
+
+    # 4. Depth branch
+    s_depth, depth_report = state["depth"].score(image)
+
+    # 5. Fusion & Verdict
+    fusion_result = state["fusion"].combine(s_cnn, s_freq, s_depth)
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
+    weights_loaded = bool(
+        state["cnn_loaded"] and state["freq"].loaded and state["fusion"].loaded
+    )
+
+    return {
+        "filename": file.filename,
+        "verdict": fusion_result["verdict"],
+        "probability_ai": fusion_result["probability_ai"],
+        "thresholds": fusion_result["thresholds"],
+        "weights_loaded": weights_loaded,
+        "inference_ms": elapsed_ms,
+        "gradcam_overlay": gradcam_data_uri,
+        "evidence": {
+            "cnn": {
+                "score": round(s_cnn, 4),
+                "model_loaded": bool(state["cnn_loaded"]),
+                "summary": (
+                    "Fine-tuned EfficientNet-B0 score."
+                    if state["cnn_loaded"]
+                    else "ImageNet backbone fallback (train on Colab to load efficientnet_b0_best.pt)."
+                ),
+            },
+            "frequency": freq_report,
+            "depth": depth_report,
+            "metadata": metadata_report,
+        },
+    }

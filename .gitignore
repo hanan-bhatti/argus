@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Data & ML artifacts (never commit large datasets or weights)
+/data/
+/artifacts/
+*.pt
+*.pth
+*.pkl
+*.joblib
+*.onnx
+*.h5
+*.zip
+*.tar.gz
+
+# Next.js / Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+frontend/.env.*.local
+
+# Backend env
+backend/.env
+.env
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/

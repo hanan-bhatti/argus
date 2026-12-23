@@ -1,0 +1,68 @@
+project:
+  name: Argus
+  version: "1.0.0"
+  description: "Hybrid Explainable AI-Generated Image Detection (Next.js + FastAPI)"
+
+dataset:
+  name: GenImage
+  target_total_images: 40000        # Balanced: 20,000 real + 20,000 AI-generated
+  image_size: 224
+  split:
+    train: 0.70
+    val: 0.15
+    test: 0.15
+  seed: 42
+  # Generators included in training/validation/seen-test
+  seen_generators:
+    - stable_diffusion_v1_4
+    - midjourney
+    - adm
+    - glide
+    - wukong
+    - vqdm
+  # Held-out generator completely excluded from train/val (unseen GAN test)
+  held_out_generator: biggan
+  held_out_samples_per_class: 2000  # 2,000 real + 2,000 BigGAN = 4,000 unseen test images
+
+training:
+  cnn:
+    backbone: efficientnet_b0
+    pretrained: true
+    dropout: 0.2
+    optimizer: adam
+    learning_rate: 0.0001
+    batch_size: 32
+    epochs: 20
+    early_stopping_patience: 4
+    num_workers: 2
+  augmentation:
+    random_horizontal_flip: true
+    gaussian_blur_prob: 0.15
+    jpeg_compression_prob: 0.25
+    jpeg_quality_min: 50
+    jpeg_quality_max: 95
+
+branches:
+  frequency:
+    num_radial_bins: 32
+    model: logistic_regression      # lightweight, interpretable, fast CPU inference
+  depth:
+    midas_model_type: MiDaS_small   # ~85 MB, suitable for CPU inference on HF Spaces / Cloud Run
+    model: logistic_regression
+
+fusion:
+  model: logistic_regression
+  # Default thresholds (tuned automatically on validation set during train_fusion.py)
+  t_low: 0.35
+  t_high: 0.65
+
+paths:
+  raw_data_dir: data/raw
+  manifests_dir: data/manifests
+  artifacts_dir: artifacts
+  cnn_checkpoint: artifacts/efficientnet_b0_best.pt
+  freq_model: artifacts/freq_branch.joblib
+  depth_model: artifacts/depth_branch.joblib
+  fusion_model: artifacts/fusion_model.joblib
+  thresholds_file: artifacts/thresholds.json
+  eval_report: artifacts/evaluation_report.json
