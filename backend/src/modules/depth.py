@@ -78,6 +78,8 @@ class DepthBranch:
     def _try_load_midas(self) -> None:
         try:
             # Avoid interactive (y/N) prompt in Docker/Cloud Run when MiDaS pulls rwightman/gen-efficientnet-pytorch
+            if not hasattr(torch.jit, "script"):
+                torch.jit.script = lambda fn=None, *a, **kw: fn if fn is not None else (lambda f: f)
             torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
             trust_list = torch.hub.get_dir() + "/trusted_list"
             Path(trust_list).parent.mkdir(parents=True, exist_ok=True)
