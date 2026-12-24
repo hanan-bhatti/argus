@@ -3,29 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --color-obsidian: #000000;
+  --color-obsidian: #0d0d0d;
   --color-paper: #ffffff;
-  --color-inkstone: #181818;
-  --color-felt-gray: #6d6d6d;
-  --color-slate-pill: #636363;
-  --color-ash-mist: #9a9a9a;
-  --color-pewter: #808080;
-  --gradient-iridescent-fade: radial-gradient(
-      ellipse 70% 60% at 20% 45%,
-      rgba(160, 224, 171, 0.85),
-      transparent 70%
-    ),
-    radial-gradient(
-      ellipse 65% 65% at 55% 50%,
-      rgba(255, 172, 46, 0.82),
-      transparent 68%
-    ),
-    radial-gradient(
-      ellipse 70% 70% at 85% 55%,
-      rgba(165, 45, 37, 0.92),
-      transparent 72%
-    ),
-    #0f0b0b;
+  --color-panel: #f4f4f3;
+  --color-muted: #666664;
   --ease-editorial: cubic-bezier(0.19, 1, 0.22, 1);
 }
 
@@ -39,68 +20,35 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-.iridescent-hero {
-  background: var(--gradient-iridescent-fade);
-  background-size: 140% 140%;
-  animation: liquid-drift 22s var(--ease-editorial) infinite alternate;
-}
-
-@keyframes liquid-drift {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 100% 50%;
-  }
-}
-
-@keyframes slow-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-slow-spin {
-  animation: slow-spin 24s linear infinite;
-}
-
-.pill-dark {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.35);
-  color: #ffffff;
-  border-radius: 75px;
-  padding: 11px 33px;
-  font-size: 16px;
-  font-weight: 400;
-  transition: border-color 0.8s var(--ease-editorial),
-    letter-spacing 0.8s var(--ease-editorial),
-    opacity 0.8s var(--ease-editorial);
-}
-
-.pill-dark:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.95);
-  letter-spacing: 0.04em;
+/* Subtle architectural grid texture inside dark hero panel */
+.hero-grid-surface {
+  background-color: #0d0d0d;
+  background-image: linear-gradient(
+      to right,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px
+    ),
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.04) 1px,
+      transparent 1px
+    );
+  background-size: 36px 36px;
 }
 
 .pill-light {
-  background: transparent;
-  border: 1px solid #000000;
-  color: #000000;
-  border-radius: 75px;
-  padding: 11px 33px;
-  font-size: 16px;
+  background: #ffffff;
+  border: 1px solid #0d0d0d;
+  color: #0d0d0d;
+  border-radius: 9999px;
+  padding: 10px 26px;
+  font-size: 14px;
   font-weight: 400;
-  transition: opacity 0.8s var(--ease-editorial),
-    letter-spacing 0.8s var(--ease-editorial),
-    background-color 0.8s var(--ease-editorial),
-    color 0.8s var(--ease-editorial);
+  transition: background-color 0.4s var(--ease-editorial),
+    color 0.4s var(--ease-editorial);
 }
 
 .pill-light:hover:not(:disabled) {
-  letter-spacing: 0.04em;
-  background-color: #000000;
+  background-color: #0d0d0d;
   color: #ffffff;
 }
