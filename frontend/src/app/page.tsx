@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import ActionButton from "@/components/ActionButton";
+import ArgusLogo from "@/components/ArgusLogo";
 import SigmoidChart from "@/components/SigmoidChart";
+import { validateImageFile } from "@/lib/validateImage";
 
 interface PredictionResult {
   filename: string;
@@ -50,7 +53,7 @@ const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://argus-api-45230346756.us-east1.run.app";
 
 function formatVerdict(v: PredictionResult["verdict"]) {
-  if (v === "likely_ai_generated") return "Likely AI-Generated";
+  if (v === "likely_ai_generated") return "Likely AI";
   if (v === "likely_real") return "Likely Real";
   return "Inconclusive";
 }
@@ -75,7 +78,7 @@ function EvidenceRow({
 }) {
   const pct = Math.round(score * 100);
   return (
-    <div className="border-t border-black/20 py-7 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+    <div className="border-t border-black/15 py-7 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
       <div className="md:col-span-1 text-[11px] font-mono text-[#6d6d6d]">{index}</div>
       <div className="md:col-span-4">
         <h4 className="text-[18px] font-normal text-black">{title}</h4>
@@ -105,48 +108,58 @@ export default function HomePage() {
   const analyzeRef = useRef<HTMLElement | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictionResult | null>(null);
+  const [actionResetKey, setActionResetKey] = useState(0);
 
-  const handleFileChange = (selected: File | null) => {
+  const acceptFile = async (selected: File | null) => {
     setError(null);
     setResult(null);
+    setActionResetKey((n) => n + 1);
     if (!selected) {
       setFile(null);
       setPreview(null);
       return;
     }
+
+    const check = await validateImageFile(selected);
+    if (!check.valid) {
+      setFile(null);
+      setPreview(null);
+      setError(check.reason);
+      return;
+    }
+
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
   };
 
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    const dropped = e.dataTransfer.files?.[0] ?? null;
+    await acceptFile(dropped);
+  };
+
   const handleAnalyze = async () => {
-    if (!file) return;
-    setLoading(true);
+    if (!file) throw new Error("Choose an image first.");
     setError(null);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch(`${API_URL}/predict`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail || `Server returned ${res.status}`);
-      }
-      const data: PredictionResult = await res.json();
-      setResult(data);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `${err.message}. Check that the Argus API is reachable at ${API_URL}.`
-          : "Analysis failed."
-      );
-    } finally {
-      setLoading(false);
+
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_URL}/predict`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const msg = body.detail || `Server returned ${res.status}`;
+      setError(msg);
+      throw new Error(msg);
     }
+    const data: PredictionResult = await res.json();
+    setResult(data);
   };
 
   const logitZ = result
@@ -155,35 +168,40 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-white text-black">
-      {/* Persistent Transparent Header */}
+      {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 h-[66px] px-6 sm:px-10 flex items-center justify-between mix-blend-difference text-white">
-        <a href="#top" className="text-[16px] font-normal tracking-tight">
-          argus
+        <a href="#top" className="inline-flex items-center gap-2.5 text-[16px] font-normal tracking-tight">
+          <ArgusLogo size={20} />
+          <span>argus</span>
         </a>
         <span className="hidden sm:inline text-[11px] uppercase tracking-[0.14em] opacity-80">
-          Hybrid Forensic Vision
+          Image Check
         </span>
         <nav className="flex items-center gap-6 text-[11px] uppercase tracking-[0.12em]">
-          <a href="#analyze" className="hover:opacity-60 transition-opacity duration-500">
-            Analyze
+          <a href="#upload" className="hover:opacity-60 transition-opacity duration-500">
+            Upload
           </a>
-          <a href="#method" className="hover:opacity-60 transition-opacity duration-500">
-            Method
+          <a href="#results" className="hover:opacity-60 transition-opacity duration-500">
+            Numbers
           </a>
         </nav>
       </header>
 
-      {/* Full-Bleed Iridescent Hero */}
+      {/* Hero */}
       <section
         id="top"
-        className="iridescent-hero relative min-h-[82vh] w-full flex flex-col items-center justify-center px-6 text-white overflow-hidden"
+        className="iridescent-hero relative min-h-[92vh] w-full flex flex-col justify-between px-6 sm:px-10 pt-[100px] pb-10 text-white overflow-hidden"
       >
-        <div className="text-center max-w-[1078px] mx-auto">
-          <h1 className="text-[clamp(64px,16vw,200px)] font-normal leading-[0.82] tracking-normal select-none">
+        <div className="flex-1 flex flex-col items-center justify-center text-center max-w-[1078px] mx-auto">
+          <div className="mb-8 inline-flex items-center gap-2 rounded-[75px] border border-white/30 px-4 py-1.5 text-[11px] uppercase tracking-[0.14em] text-white/90">
+            <ArgusLogo size={14} />
+            <span>Trained on 40,000 images</span>
+          </div>
+          <h1 className="text-[clamp(76px,18vw,220px)] font-normal leading-[0.8] tracking-[-0.03em] select-none">
             Argus
           </h1>
-          <p className="mt-8 text-[14px] sm:text-[16px] font-light tracking-[0.02em] text-white/85">
-            Four signals. One probability. Transparent AI-image forensics.
+          <p className="mt-8 text-[15px] sm:text-[17px] font-light max-w-md text-white/90 leading-[1.5]">
+            Upload a photo to check whether it was taken by a camera or made by AI, with the heat map and scores behind the call.
           </p>
           <div className="mt-10">
             <button
@@ -191,82 +209,116 @@ export default function HomePage() {
               onClick={() => analyzeRef.current?.scrollIntoView({ behavior: "smooth" })}
               className="pill-dark"
             >
-              Inspect an image
+              Upload an image
             </button>
           </div>
         </div>
 
-        {/* Rotating Scroll Indicator (bottom-left) */}
-        <div className="hidden sm:block absolute bottom-8 left-8 w-[84px] h-[84px] opacity-80 pointer-events-none">
-          <svg viewBox="0 0 100 100" className="w-full h-full animate-slow-spin">
-            <defs>
-              <path
-                id="scrollCircle"
-                d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0"
-              />
-            </defs>
-            <text
-              fill="#ffffff"
-              fontSize="8.5"
-              letterSpacing="2.8"
-            >
-              <textPath href="#scrollCircle">
-                SCROLL DOWN · SCROLL DOWN ·
-              </textPath>
-            </text>
-          </svg>
+        {/* Bottom bar */}
+        <div className="relative z-10 flex items-end justify-between max-w-[1078px] w-full mx-auto">
+          <div className="hidden sm:block w-[78px] h-[78px] opacity-85 pointer-events-none">
+            <svg viewBox="0 0 100 100" className="w-full h-full animate-slow-spin">
+              <defs>
+                <path
+                  id="scrollCircle"
+                  d="M 50, 50 m -36, 0 a 36,36 0 1,1 72,0 a 36,36 0 1,1 -72,0"
+                />
+              </defs>
+              <text fill="#ffffff" fontSize="8.5" letterSpacing="2.8">
+                <textPath href="#scrollCircle">
+                  SCROLL DOWN · SCROLL DOWN ·
+                </textPath>
+              </text>
+            </svg>
+          </div>
+          <p className="text-[11px] uppercase tracking-[0.12em] text-white/75 ml-auto">
+            CNN · FFT · Depth · EXIF
+          </p>
         </div>
       </section>
 
-      {/* Main Editorial Workspace */}
+      {/* Main Content */}
       <main
-        id="analyze"
+        id="upload"
         ref={analyzeRef}
-        className="mx-auto max-w-[1078px] px-6 sm:px-8 py-[68px]"
+        className="mx-auto max-w-[1078px] px-6 sm:px-8 py-[72px]"
       >
-        {/* Upload Section */}
-        <section className="mb-[64px]">
+        {/* Drag and Drop Upload */}
+        <section className="mb-[68px]">
           <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-4">
             01 · Upload
           </p>
-          <h2 className="text-[clamp(36px,6vw,78px)] font-light leading-[1.08] text-black mb-10">
-            Examine a single frame.
+          <h2 className="text-[clamp(34px,6vw,72px)] font-light leading-[1.08] text-black mb-10">
+            Drop an image here.
           </h2>
 
-          <div className="border border-black p-8 sm:p-[34px] flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-            <div className="space-y-2">
-              <p className="text-[16px] font-normal text-black">
-                {file ? file.name : "No image selected"}
-              </p>
-              <p className="text-[12px] text-[#6d6d6d]">
-                JPEG, PNG, or WebP (max 15 MB). Original bytes are inspected for EXIF before resizing.
-              </p>
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={handleDrop}
+            className={`border transition-colors duration-500 p-8 sm:p-10 flex flex-col gap-6 ${
+              dragging
+                ? "border-black bg-[#f2f2f2]"
+                : "border-black/30 hover:border-black bg-white"
+            }`}
+          >
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+              <div className="space-y-2">
+                <p className="text-[16px] font-normal text-black">
+                  {file ? file.name : dragging ? "Release to load image" : "Drag and drop a file, or pick one"}
+                </p>
+                <p className="text-[12px] text-[#6d6d6d]">
+                  JPEG, PNG, WebP, GIF, BMP, or TIFF up to 15 MB. We check file signatures both here and on the server, and block SVGs.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/tiff"
+                  onChange={(e) => acceptFile(e.target.files?.[0] ?? null)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="pill-light"
+                >
+                  {file ? "Change file" : "Choose file"}
+                </button>
+                <ActionButton
+                  disabled={!file}
+                  resetKey={actionResetKey}
+                  pendingLabel="Checking"
+                  successLabel="Done"
+                  errorLabel="Failed, retry"
+                  onAction={handleAnalyze}
+                >
+                  Analyze
+                </ActionButton>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="pill-light"
-              >
-                Choose file
-              </button>
-              <button
-                type="button"
-                onClick={handleAnalyze}
-                disabled={!file || loading}
-                className="rounded-[75px] bg-black text-white border border-black px-[33px] py-[11px] text-[16px] font-normal disabled:opacity-30 disabled:cursor-not-allowed transition-opacity duration-500"
-              >
-                {loading ? "Analyzing…" : "Analyze"}
-              </button>
-            </div>
+            {preview && !result && (
+              <div className="pt-4 border-t border-black/10 flex items-center gap-4">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={preview}
+                  alt="Selected preview"
+                  className="w-20 h-20 object-cover border border-black/15"
+                />
+                <div className="text-[12px] text-[#6d6d6d]">
+                  <p className="text-black font-mono">{file?.type || "image"}</p>
+                  <p className="mt-0.5">
+                    {file ? `${(file.size / 1024).toFixed(0)} KB · Validated` : ""}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </section>
 
@@ -279,26 +331,26 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* Results */}
+        {/* Analysis Output */}
         {result && (
-          <section className="space-y-[64px]">
-            {/* Verdict Monument */}
+          <section className="space-y-[68px]">
+            {/* Verdict */}
             <div className="border-t border-black pt-10 flex flex-col md:flex-row md:items-end md:justify-between gap-8">
               <div>
                 <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-4">
-                  02 · Verdict
+                  02 · Result
                 </p>
-                <div className="flex flex-wrap items-center gap-4 mb-5">
+                <div className="flex flex-wrap items-center gap-3 mb-5">
                   <span className="inline-block rounded-[75px] border border-black px-5 py-1.5 text-[12px] uppercase tracking-[0.1em] text-black">
                     {formatVerdict(result.verdict)}
                   </span>
                   {!result.weights_loaded && (
                     <span className="inline-block rounded-[75px] border border-[#9a9a9a] px-4 py-1 text-[11px] text-[#6d6d6d]">
-                      Fallback mode
+                      Fallback weights
                     </span>
                   )}
                 </div>
-                <p className="text-[clamp(56px,9vw,94px)] font-normal leading-[0.82] tracking-normal text-black">
+                <p className="text-[clamp(56px,9vw,94px)] font-normal leading-[0.82] text-black">
                   {(result.probability_ai * 100).toFixed(1)}%
                 </p>
                 <p className="mt-4 text-[12px] text-[#6d6d6d] font-mono">
@@ -306,9 +358,9 @@ export default function HomePage() {
                 </p>
               </div>
 
-              <div className="max-w-sm text-[12px] text-[#6d6d6d] leading-[1.58]">
+              <div className="max-w-sm text-[13px] text-[#6d6d6d] leading-[1.58]">
                 <p>
-                  Argus treats probabilities between{" "}
+                  Scores between{" "}
                   <span className="text-black font-mono">
                     {Math.round(result.thresholds.t_low * 100)}%
                   </span>{" "}
@@ -316,22 +368,20 @@ export default function HomePage() {
                   <span className="text-black font-mono">
                     {Math.round(result.thresholds.t_high * 100)}%
                   </span>{" "}
-                  as inconclusive rather than guessing.
+                  are marked inconclusive instead of forcing a guess.
                 </p>
                 {!result.evidence.metadata.has_exif && (
                   <p className="mt-3 text-[#181818]">
-                    Note: No camera EXIF was found (common on WhatsApp / social media photos).
-                    Flat documents, screenshots, or heavily compressed photos fall outside
-                    Argus’s GenImage training domain and may score falsely high.
+                    No camera EXIF found. Photos sent through WhatsApp or saved from the web lose metadata. Flat documents and notebook pages also look unusual to a model trained on everyday photos, so they can score falsely high.
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Side-by-side Original & Aspect-Preserved Grad-CAM */}
+            {/* Heat map */}
             <div>
               <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-6">
-                03 · Visual Explanation (Grad-CAM)
+                03 · Heat Map
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-[28px]">
                 <div>
@@ -345,7 +395,7 @@ export default function HomePage() {
                       />
                     )}
                   </div>
-                  <p className="mt-3 text-[12px] text-[#6d6d6d]">Original frame</p>
+                  <p className="mt-3 text-[12px] text-[#6d6d6d]">Original</p>
                 </div>
 
                 <div>
@@ -353,21 +403,21 @@ export default function HomePage() {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={result.gradcam_overlay}
-                      alt="Grad-CAM heatmap overlay"
+                      alt="Grad-CAM heat map"
                       className="w-full max-h-[520px] object-contain"
                     />
                   </div>
                   <p className="mt-3 text-[12px] text-[#6d6d6d]">
-                    Grad-CAM activation overlay (aspect-preserved)
+                    Areas the CNN focused on (brighter = stronger signal)
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* S-Curve Fusion Chart */}
+            {/* S-Curve */}
             <div>
               <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-6">
-                04 · Fusion Decision Curve
+                04 · S-Curve
               </p>
               <SigmoidChart
                 probability={result.probability_ai}
@@ -383,40 +433,40 @@ export default function HomePage() {
               />
             </div>
 
-            {/* Editorial Evidence Table */}
+            {/* Evidence Breakdown */}
             <div>
               <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-6">
-                05 · Per-Module Evidence
+                05 · Breakdown
               </p>
-              <div className="border-b border-black/20">
+              <div className="border-b border-black/15">
                 <EvidenceRow
                   index="01"
-                  title="CNN Branch (EfficientNet-B0)"
+                  title="CNN (EfficientNet-B0)"
                   score={result.evidence.cnn.score}
                   summary={result.evidence.cnn.summary}
                 />
                 <EvidenceRow
                   index="02"
-                  title="Frequency Branch (2D FFT)"
+                  title="Frequency (2D FFT)"
                   score={result.evidence.frequency.score}
                   summary={result.evidence.frequency.summary}
-                  detail={`High/low energy ratio: ${result.evidence.frequency.high_to_low_energy_ratio}`}
+                  detail={`High/low ratio: ${result.evidence.frequency.high_to_low_energy_ratio}`}
                 />
                 <EvidenceRow
                   index="03"
-                  title="Depth Consistency (MiDaS)"
+                  title="Depth (MiDaS)"
                   score={result.evidence.depth.score}
                   summary={result.evidence.depth.summary}
                   detail={
                     result.evidence.depth.edge_agreement !== null
-                      ? `Depth-edge correlation: ${result.evidence.depth.edge_agreement}`
+                      ? `Edge agreement: ${result.evidence.depth.edge_agreement}`
                       : undefined
                   }
                 />
-                <div className="border-t border-black/20 py-7 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                <div className="border-t border-black/15 py-7 grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                   <div className="md:col-span-1 text-[11px] font-mono text-[#6d6d6d]">04</div>
                   <div className="md:col-span-4">
-                    <h4 className="text-[18px] font-normal text-black">Metadata Inspection</h4>
+                    <h4 className="text-[18px] font-normal text-black">Metadata (EXIF)</h4>
                     {result.evidence.metadata.software && (
                       <p className="text-[11px] font-mono text-[#6d6d6d] mt-1">
                         Software: {result.evidence.metadata.software}
@@ -439,52 +489,52 @@ export default function HomePage() {
           </section>
         )}
 
-        {/* Method Section */}
-        <section id="method" className="mt-[100px] border-t border-black pt-12">
+        {/* Benchmark Numbers */}
+        <section id="results" className="mt-[100px] border-t border-black pt-12">
           <p className="text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d] mb-4">
-            Benchmark
+            Test Results
           </p>
-          <h3 className="text-[clamp(32px,5vw,54px)] font-light leading-[1.15] text-black font-[family-name:var(--font-raleway)] mb-8">
-            Trained on 40,000 GenImage frames. Tested zero-shot on BigGAN.
+          <h3 className="text-[clamp(30px,5vw,52px)] font-light leading-[1.15] text-black font-[family-name:var(--font-raleway)] mb-10">
+            Trained on 40,000 GenImage photos. Tested on BigGAN without ever seeing it.
           </h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-[12px]">
             <div>
-              <p className="text-[#6d6d6d]">Seen Accuracy</p>
-              <p className="text-[30px] font-light text-black mt-1">95.0%</p>
+              <p className="text-[#6d6d6d]">Seen accuracy</p>
+              <p className="text-[32px] font-light text-black mt-1">95.0%</p>
             </div>
             <div>
-              <p className="text-[#6d6d6d]">Unseen BigGAN Acc</p>
-              <p className="text-[30px] font-light text-black mt-1">80.1%</p>
+              <p className="text-[#6d6d6d]">BigGAN accuracy</p>
+              <p className="text-[32px] font-light text-black mt-1">80.1%</p>
             </div>
             <div>
-              <p className="text-[#6d6d6d]">Unseen ROC-AUC</p>
-              <p className="text-[30px] font-light text-black mt-1">0.960</p>
+              <p className="text-[#6d6d6d]">BigGAN ROC-AUC</p>
+              <p className="text-[32px] font-light text-black mt-1">0.960</p>
             </div>
             <div>
-              <p className="text-[#6d6d6d]">vs. CNN-only Gain</p>
-              <p className="text-[30px] font-light text-black mt-1">+5.9%</p>
+              <p className="text-[#6d6d6d]">Gain vs CNN-only</p>
+              <p className="text-[32px] font-light text-black mt-1">+5.9%</p>
             </div>
           </div>
         </section>
       </main>
 
-      {/* Editorial Footer */}
+      {/* Footer */}
       <footer className="border-t border-black/15 mt-[68px]">
-        <div className="mx-auto max-w-[1078px] px-6 sm:px-8 py-12 grid grid-cols-1 sm:grid-cols-3 gap-8 text-[11px] leading-[1.36] text-[#6d6d6d]">
+        <div className="mx-auto max-w-[1078px] px-6 sm:px-8 py-12 grid grid-cols-1 sm:grid-cols-3 gap-8 text-[11px] leading-[1.4] text-[#6d6d6d]">
           <div>
             <p className="text-black mb-2">Argus</p>
-            <p>Hybrid AI-Generated Image Detection</p>
+            <p>AI-generated image detector</p>
             <p className="mt-2">EfficientNet-B0 · 2D FFT · MiDaS · EXIF</p>
           </div>
           <div>
-            <p className="text-black mb-2">Dataset</p>
-            <p>GenImage (40,000 balanced subset)</p>
-            <p className="mt-2">BigGAN held out for unseen-GAN test</p>
+            <p className="text-black mb-2">Data</p>
+            <p>40,000 images from GenImage</p>
+            <p className="mt-2">BigGAN held out for testing</p>
           </div>
           <div>
-            <p className="text-black mb-2">Notice</p>
-            <p>Probabilistic assessment, not proof of authenticity.</p>
-            <p className="mt-2">Academic use only · CC BY-NC-SA 4.0</p>
+            <p className="text-black mb-2">Note</p>
+            <p>Scores are probabilities, not proof.</p>
+            <p className="mt-2">Academic use · CC BY-NC-SA 4.0</p>
           </div>
         </div>
       </footer>

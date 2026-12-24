@@ -109,14 +109,48 @@ def health() -> dict[str, Any]:
     }
 
 
+# Protect against decompression bombs / oversized image payloads
+Image.MAX_IMAGE_PIXELS = 40_000_000
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP", "BMP", "TIFF", "GIF"}
+
+
+def _is_allowed_magic_bytes(data: bytes) -> bool:
+    """Verify actual file signature bytes match a supported raster image format."""
+    if len(data) < 12:
+        return False
+    # Reject obvious text/script/SVG payloads immediately
+    head = data[:64].lstrip().lower()
+    if head.startswith((b"<svg", b"<?xml", b"<html", b"<!doctype", b"<script", b"#!")):
+        return False
+    if data.startswith(b"\xff\xd8\xff"):  # JPEG
+        return True
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):  # PNG
+        return True
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":  # WebP
+        return True
+    if data.startswith((b"GIF87a", b"GIF89a")):  # GIF
+        return True
+    if data.startswith(b"BM"):  # BMP
+        return True
+    if data.startswith((b"II*\x00", b"MM\x00*")):  # TIFF
+        return True
+    return False
+
+
 @app.post("/predict")
 async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
     if not file.content_type or not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Please upload a valid image file.")
+        raise HTTPException(status_code=400, detail="Please upload a valid raster image file (JPEG, PNG, WebP, GIF, BMP, or TIFF).")
+    if "svg" in file.content_type.lower():
+        raise HTTPException(status_code=400, detail="SVG files are not allowed for security reasons. Upload a raster image.")
 
     raw_bytes = await file.read()
+    if len(raw_bytes) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail=f"Image exceeds max size of {MAX_UPLOAD_BYTES // (1024*1024)} MB.")
+    if not _is_allowed_magic_bytes(raw_bytes):
+        raise HTTPException(status_code=400, detail="File contents do not match a valid image format.")
 
     t0 = time.perf_counter()
 
@@ -124,9 +158,21 @@ async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
     metadata_report = inspect_metadata(raw_bytes)
 
     try:
-        image = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+        with Image.open(io.BytesIO(raw_bytes)) as probe:
+            fmt = (probe.format or "").upper()
+            if fmt not in ALLOWED_FORMATS:
+                raise HTTPException(status_code=400, detail=f"Unsupported image format: {fmt or 'unknown'}.")
+            probe.verify()
+        # Re-open and fully decode pixel data after verify()
+        image = Image.open(io.BytesIO(raw_bytes))
+        image.load()
+        image = image.convert("RGB")
+    except HTTPException:
+        raise
+    except Image.DecompressionBombError:
+        raise HTTPException(status_code=400, detail="Image resolution is too large to process safely.")
     except Exception:
-        raise HTTPException(status_code=400, detail="Could not decode uploaded image.")
+        raise HTTPException(status_code=400, detail="Could not safely decode the uploaded file as an image.")
 
     device: torch.device = state["device"]
     input_tensor = state["transform"](image).unsqueeze(0).to(device)
