@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --color-obsidian: #0d0d0d;
-  --color-paper: #ffffff;
-  --color-panel: #f4f4f3;
-  --color-muted: #666664;
-  --ease-editorial: cubic-bezier(0.19, 1, 0.22, 1);
+  --paper: #f7f6f2;
+  --sheet: #ffffff;
+  --ink: #141413;
+  --ink-soft: #5c5b57;
+  --rule: rgba(20, 20, 19, 0.14);
 }
 
 html {
@@ -15,40 +15,15 @@ html {
 }
 
 body {
-  background-color: var(--color-paper);
-  color: var(--color-obsidian);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  background-color: var(--paper);
+  color: var(--ink);
 }
 
-/* Subtle architectural grid texture inside dark hero panel */
-.hero-grid-surface {
-  background-color: #0d0d0d;
-  background-image: linear-gradient(
-      to right,
-      rgba(255, 255, 255, 0.04) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      rgba(255, 255, 255, 0.04) 1px,
-      transparent 1px
-    );
-  background-size: 36px 36px;
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
 }
 
-.pill-light {
-  background: #ffffff;
-  border: 1px solid #0d0d0d;
-  color: #0d0d0d;
-  border-radius: 9999px;
-  padding: 10px 26px;
-  font-size: 14px;
-  font-weight: 400;
-  transition: background-color 0.4s var(--ease-editorial),
-    color 0.4s var(--ease-editorial);
-}
-
-.pill-light:hover:not(:disabled) {
-  background-color: #0d0d0d;
-  color: #ffffff;
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
 }
