@@ -32,3 +32,6 @@ backend/.env
 .DS_Store
 .vscode/
 .idea/
+
+# Local proposal document
+Argus.docx
