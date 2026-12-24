@@ -169,19 +169,19 @@ export default function HomePage() {
   return (
     <div className="min-h-screen bg-white text-black">
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 h-[66px] px-6 sm:px-10 flex items-center justify-between mix-blend-difference text-white">
+      <header className="fixed top-0 left-0 right-0 z-50 h-[66px] px-6 sm:px-10 flex items-center justify-between bg-white/70 backdrop-blur-md border-b border-black/10 text-black">
         <a href="#top" className="inline-flex items-center gap-2.5 text-[16px] font-normal tracking-tight">
           <ArgusLogo size={20} />
           <span>argus</span>
         </a>
-        <span className="hidden sm:inline text-[11px] uppercase tracking-[0.14em] opacity-80">
+        <span className="hidden sm:inline text-[11px] uppercase tracking-[0.14em] text-[#6d6d6d]">
           Image Check
         </span>
         <nav className="flex items-center gap-6 text-[11px] uppercase tracking-[0.12em]">
-          <a href="#upload" className="hover:opacity-60 transition-opacity duration-500">
+          <a href="#upload" className="hover:opacity-50 transition-opacity duration-500">
             Upload
           </a>
-          <a href="#results" className="hover:opacity-60 transition-opacity duration-500">
+          <a href="#results" className="hover:opacity-50 transition-opacity duration-500">
             Numbers
           </a>
         </nav>
