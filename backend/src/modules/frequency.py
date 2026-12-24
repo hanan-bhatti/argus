@@ -7,6 +7,7 @@ heuristic fallback when no trained model file exists yet).
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,24 @@ import numpy as np
 from PIL import Image
 
 
-def extract_frequency_features(image: Image.Image, num_radial_bins: int = 32, size: int = 224) -> np.ndarray:
-    """Compute log-magnitude 2D FFT radial profile and summary statistics."""
+def _spectrum_to_base64_png(mag: np.ndarray) -> str:
+    """Normalize a 2D log-magnitude FFT array and encode as a grayscale PNG data URI."""
+    import io
+
+    lo, hi = float(np.percentile(mag, 2)), float(np.percentile(mag, 99.5))
+    norm = np.clip((mag - lo) / (hi - lo + 1e-6), 0.0, 1.0)
+    img_u8 = (norm * 255.0).astype(np.uint8)
+    pil_img = Image.fromarray(img_u8, mode="L")
+    buf = io.BytesIO()
+    pil_img.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
+
+
+def extract_frequency_features(
+    image: Image.Image, num_radial_bins: int = 32, size: int = 224
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute log-magnitude 2D FFT radial profile, summary statistics, and spectrum array."""
     gray = np.asarray(image.convert("L").resize((size, size)), dtype=np.float32) / 255.0
     fft = np.fft.fft2(gray)
     fft_shift = np.fft.fftshift(fft)
@@ -47,7 +64,7 @@ def extract_frequency_features(image: Image.Image, num_radial_bins: int = 32, si
     ratio_high_low = high_e / (low_e + 1e-6)
 
     stats = np.array([low_e, mid_e, high_e, ratio_high_low, float(mag.std())], dtype=np.float32)
-    return np.concatenate([radial_means, stats], axis=0)
+    return np.concatenate([radial_means, stats], axis=0), radial_means, mag
 
 
 class FrequencyBranch:
@@ -62,8 +79,10 @@ class FrequencyBranch:
             self.loaded = True
 
     def score(self, image: Image.Image) -> tuple[float, dict[str, Any]]:
-        feats = extract_frequency_features(image, num_radial_bins=self.num_radial_bins)
-        high_low_ratio = float(feats[-2])
+        feats, radial_means, mag = extract_frequency_features(
+            image, num_radial_bins=self.num_radial_bins
+        )
+        low_e, mid_e, high_e, high_low_ratio, mag_std = (float(x) for x in feats[-5:])
         if self.loaded and self.model is not None:
             prob = float(self.model.predict_proba(feats.reshape(1, -1))[0, 1])
             note = "Trained 2D FFT spectral classifier score."
@@ -74,6 +93,14 @@ class FrequencyBranch:
         return prob, {
             "score": round(prob, 4),
             "high_to_low_energy_ratio": round(high_low_ratio, 4),
+            "energy": {
+                "low": round(low_e, 3),
+                "mid": round(mid_e, 3),
+                "high": round(high_e, 3),
+                "std": round(mag_std, 3),
+            },
+            "radial_profile": [round(float(v), 3) for v in radial_means],
+            "spectrum_image": _spectrum_to_base64_png(mag),
             "model_loaded": self.loaded,
             "summary": note,
         }

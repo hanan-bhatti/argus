@@ -1,117 +1,31 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ArgusLogo from "@/components/ArgusLogo";
 import Footer from "@/components/Footer";
-import SigmoidChart from "@/components/SigmoidChart";
+import ResultsPanel, { PredictionResult } from "@/components/ResultsPanel";
 import TeamAndProposal from "@/components/TeamAndProposal";
 import { validateImageFile } from "@/lib/validateImage";
 
-interface PredictionResult {
-  filename: string;
-  verdict: "likely_ai_generated" | "likely_real" | "inconclusive";
-  probability_ai: number;
-  logit_z?: number;
-  weights?: {
-    intercept: number;
-    w_cnn: number;
-    w_freq: number;
-    w_depth: number;
-  };
-  thresholds: { t_low: number; t_high: number };
-  weights_loaded: boolean;
-  inference_ms: number;
-  gradcam_overlay: string;
-  evidence: {
-    cnn: { score: number; model_loaded: boolean; summary: string };
-    frequency: {
-      score: number;
-      high_to_low_energy_ratio: number;
-      model_loaded: boolean;
-      summary: string;
-    };
-    depth: {
-      score: number;
-      edge_agreement: number | null;
-      midas_loaded: boolean;
-      model_loaded: boolean;
-      summary: string;
-    };
-    metadata: {
-      has_exif: boolean;
-      camera_make: string | null;
-      camera_model: string | null;
-      software: string | null;
-      ai_signature_found: boolean;
-      matched_keywords: string[];
-      signal: "suspicious" | "camera_present" | "neutral";
-      summary: string;
-    };
-  };
-}
-
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://argus-api-45230346756.us-east1.run.app";
-
-function formatVerdict(v: PredictionResult["verdict"]) {
-  if (v === "likely_ai_generated") return "Likely AI-generated";
-  if (v === "likely_real") return "Likely a real photo";
-  return "Inconclusive";
-}
-
-function computeFallbackLogit(prob: number): number {
-  const clamped = Math.max(1e-4, Math.min(1 - 1e-4, prob));
-  return Math.log(clamped / (1 - clamped));
-}
-
-function EvidenceRow({
-  title,
-  score,
-  summary,
-  detail,
-}: {
-  title: string;
-  score: number;
-  summary: string;
-  detail?: string;
-}) {
-  const pct = Math.round(score * 100);
-  return (
-    <div className="border-t border-white/10 py-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-baseline">
-      <div className="md:col-span-4">
-        <h4 className="text-[15px] font-medium text-white">{title}</h4>
-        {detail && (
-          <p className="text-[12px] font-mono-num text-[#9a9a9e] mt-1">{detail}</p>
-        )}
-      </div>
-      <div className="md:col-span-6">
-        <p className="text-[14px] text-[#9a9a9e] leading-[1.6]">{summary}</p>
-        <div className="mt-3 h-[2px] w-full bg-white/10 relative">
-          <div
-            className="h-[2px] bg-white absolute left-0 top-0 transition-all duration-700"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </div>
-      <div className="md:col-span-2 md:text-right">
-        <span className="text-[22px] font-mono-num text-white">{pct}%</span>
-      </div>
-    </div>
-  );
-}
 
 export default function HomePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const studioRef = useRef<HTMLElement | null>(null);
   const resultsRef = useRef<HTMLElement | null>(null);
+  const dragDepthRef = useRef(0);
+  const dragInvalidRef = useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [dragInvalid, setDragInvalid] = useState(false);
+  const [dragCount, setDragCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictionResult | null>(null);
 
-  const acceptFile = async (selected: File | null) => {
+  const acceptFile = useCallback(async (selected: File | null) => {
     setError(null);
     setResult(null);
     if (!selected) {
@@ -125,20 +39,85 @@ export default function HomePage() {
       setFile(null);
       setPreview(null);
       setError(check.reason);
+      setTimeout(() => studioRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
       return;
     }
 
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
     setTimeout(() => studioRef.current?.scrollIntoView({ behavior: "smooth" }), 80);
-  };
+  }, []);
 
-  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setDragging(false);
-    const dropped = e.dataTransfer.files?.[0] ?? null;
-    await acceptFile(dropped);
-  };
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) =>
+      Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
+    const inspectDraggedItems = (e: DragEvent) => {
+      const items = Array.from(e.dataTransfer?.items ?? []).filter(
+        (i) => i.kind === "file"
+      );
+      setDragCount(items.length);
+      if (items.length === 0) {
+        setDragInvalid(false);
+        return;
+      }
+      const firstType = items[0].type;
+      // Only flag as invalid if the browser explicitly reports a non-supported MIME
+      const isInvalid =
+        firstType !== "" &&
+        (!firstType.startsWith("image/") || firstType === "image/svg+xml");
+      dragInvalidRef.current = isInvalid;
+      setDragInvalid(isInvalid);
+    };
+
+    const onDragEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current += 1;
+      inspectDraggedItems(e);
+      setDragging(true);
+    };
+
+    const onDragOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) {
+        e.dataTransfer.dropEffect = dragInvalidRef.current ? "none" : "copy";
+      }
+    };
+
+    const onDragLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+      if (dragDepthRef.current === 0) {
+        setDragging(false);
+        setDragInvalid(false);
+        setDragCount(0);
+      }
+    };
+
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepthRef.current = 0;
+      setDragging(false);
+      setDragInvalid(false);
+      setDragCount(0);
+      const dropped = e.dataTransfer?.files?.[0] ?? null;
+      void acceptFile(dropped);
+    };
+
+    window.addEventListener("dragenter", onDragEnter);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onDragEnter);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [acceptFile]);
 
   const handleAnalyze = async () => {
     if (!file || loading) return;
@@ -169,12 +148,69 @@ export default function HomePage() {
     }
   };
 
-  const logitZ = result
-    ? result.logit_z ?? computeFallbackLogit(result.probability_ai)
-    : 0;
-
   return (
     <div id="top" className="min-h-screen bg-[#050506] text-[#f5f5f4]">
+      {/* Full-viewport optical drag & drop overlay */}
+      <div
+        className="drop-overlay fixed inset-0 z-[100] flex items-center justify-center bg-[#050506]/82 backdrop-blur-md"
+        data-active={dragging ? "true" : "false"}
+        aria-hidden={!dragging}
+      >
+        <div
+          className={`drop-frame relative w-[calc(100%-2.5rem)] h-[calc(100%-2.5rem)] sm:w-[calc(100%-4rem)] sm:h-[calc(100%-4rem)] border flex flex-col items-center justify-center text-center px-6 ${
+            dragInvalid
+              ? "border-rose-400/50 bg-rose-950/15"
+              : "border-white/30 bg-white/[0.02]"
+          }`}
+        >
+          {/* Corner reticle marks */}
+          <span
+            aria-hidden="true"
+            className={`absolute top-0 left-0 w-7 h-7 border-t-2 border-l-2 ${
+              dragInvalid ? "border-rose-400" : "border-white"
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute top-0 right-0 w-7 h-7 border-t-2 border-r-2 ${
+              dragInvalid ? "border-rose-400" : "border-white"
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute bottom-0 left-0 w-7 h-7 border-b-2 border-l-2 ${
+              dragInvalid ? "border-rose-400" : "border-white"
+            }`}
+          />
+          <span
+            aria-hidden="true"
+            className={`absolute bottom-0 right-0 w-7 h-7 border-b-2 border-r-2 ${
+              dragInvalid ? "border-rose-400" : "border-white"
+            }`}
+          />
+
+          <p
+            className={`text-[12px] font-mono-num mb-3 ${
+              dragInvalid ? "text-rose-300" : "text-[#9a9a9e]"
+            }`}
+          >
+            {dragInvalid
+              ? "Blocked format"
+              : dragCount > 1
+              ? `${dragCount} files detected · first image will be checked`
+              : "Ready to inspect"}
+          </p>
+          <p className="text-[clamp(28px,5vw,48px)] font-light tracking-[-0.03em] text-white">
+            {dragInvalid ? "Only raster photos allowed." : "Release anywhere to load."}
+          </p>
+          <p className="mt-3 text-[13px] text-[#a1a1a6]">
+            {dragInvalid
+              ? "Drop a JPEG, PNG, WebP, GIF, BMP, or TIFF instead (no SVGs)."
+              : "File signature is verified locally before upload."}
+          </p>
+        </div>
+      </div>
+
       {/* Minimal Header */}
       <header className="fixed top-0 left-0 right-0 z-50 h-[72px] px-6 sm:px-10 flex items-center justify-between bg-[#050506]/60 backdrop-blur-md">
         <a
@@ -252,10 +288,10 @@ export default function HomePage() {
         <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-10">
           <div>
             <h2 className="text-[32px] sm:text-[42px] font-light tracking-[-0.02em] text-white">
-              Inspect a photo
+              Check an image
             </h2>
             <p className="mt-2 text-[14px] text-[#9a9a9e]">
-              JPEG, PNG, WebP, GIF, BMP, or TIFF up to 15 MB. File signatures are verified in your browser and on the server.
+              JPEG, PNG, WebP, GIF, BMP, or TIFF, up to 15 MB.
             </p>
           </div>
         </div>
@@ -269,18 +305,12 @@ export default function HomePage() {
         />
 
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setDragging(true);
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={handleDrop}
           onClick={() => !file && fileInputRef.current?.click()}
           className={`rounded-2xl border transition-colors p-8 sm:p-12 ${
             !file ? "cursor-pointer" : ""
           } ${
             dragging
-              ? "border-white bg-white/10"
+              ? "border-white/60 bg-white/[0.06]"
               : "border-white/12 bg-[#0c0d10] hover:border-white/30"
           }`}
         >
@@ -300,7 +330,11 @@ export default function HomePage() {
                     {file?.name}
                   </p>
                   <p className="mt-1.5 text-[13px] font-mono-num text-[#9a9a9e]">
-                    {file ? `${file.type || "image"} · ${(file.size / 1024).toFixed(0)} KB · Validated` : ""}
+                    {file
+                      ? `${file.size >= 1024 * 1024 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(file.size / 1024)} KB`}${
+                          file.type ? ` · ${file.type.replace("image/", "").toUpperCase()}` : ""
+                        }`
+                      : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
@@ -308,16 +342,16 @@ export default function HomePage() {
                     type="button"
                     onClick={handleAnalyze}
                     disabled={loading}
-                    className="rounded-full bg-white text-[#050506] px-7 py-3 text-[14px] font-medium hover:bg-white/85 disabled:opacity-40 transition-colors"
+                    className="press-target rounded-full bg-white text-[#050506] px-7 py-3 text-[14px] font-medium hover:bg-white/85 disabled:opacity-40"
                   >
-                    {loading ? "Analyzing..." : "Run check"}
+                    {loading ? "Checking..." : "Check image"}
                   </button>
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="rounded-full border border-white/20 text-white px-6 py-3 text-[14px] hover:border-white/50 transition-colors"
+                    className="press-target rounded-full border border-white/20 text-white px-6 py-3 text-[14px] hover-brighten"
                   >
-                    Change file
+                    Replace
                   </button>
                 </div>
               </div>
@@ -325,10 +359,10 @@ export default function HomePage() {
           ) : (
             <div className="py-12 text-center">
               <p className="text-[20px] font-light text-white">
-                {dragging ? "Release to load photo" : "Drop a photo here, or click to choose"}
+                {dragging ? "Drop to load" : "Drop a photo anywhere, or click to choose"}
               </p>
               <p className="mt-2 text-[13px] text-[#9a9a9e]">
-                SVGs and non-image payloads are automatically blocked.
+                Supports common still image formats up to 15 MB.
               </p>
             </div>
           )}
@@ -348,136 +382,9 @@ export default function HomePage() {
       {result && (
         <section
           ref={resultsRef}
-          className="mx-auto max-w-[1200px] px-6 sm:px-10 py-14 border-t border-white/10 space-y-14"
+          className="mx-auto max-w-[1200px] px-6 sm:px-10 py-14 border-t border-white/10"
         >
-          {/* Verdict */}
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-8">
-            <div>
-              <p className="text-[13px] text-[#9a9a9e] mb-2">Result</p>
-              <h2 className="text-[clamp(38px,6vw,68px)] font-light tracking-[-0.03em] leading-none text-white">
-                {formatVerdict(result.verdict)}
-              </h2>
-              <p className="mt-4 text-[13px] font-mono-num text-[#9a9a9e]">
-                {(result.probability_ai * 100).toFixed(1)}% AI probability ·{" "}
-                {result.inference_ms} ms · {result.filename}
-              </p>
-            </div>
-            <div className="max-w-sm text-[13px] text-[#9a9a9e] leading-[1.6]">
-              <p>
-                Scores between {Math.round(result.thresholds.t_low * 100)}% and{" "}
-                {Math.round(result.thresholds.t_high * 100)}% are marked inconclusive.
-              </p>
-              {!result.evidence.metadata.has_exif && (
-                <p className="mt-2 text-white/85">
-                  No camera EXIF found. WhatsApp and web-saved photos strip metadata, and flat documents or notebook pages fall outside the GenImage training photos.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Heat map */}
-          <div>
-            <h3 className="text-[16px] font-medium text-white mb-5">
-              Heat map (Grad-CAM)
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <div className="rounded-xl bg-[#0c0d10] border border-white/10 flex items-center justify-center overflow-hidden">
-                  {preview && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={preview}
-                      alt="Original uploaded image"
-                      className="w-full max-h-[500px] object-contain"
-                    />
-                  )}
-                </div>
-                <p className="mt-2.5 text-[12px] text-[#9a9a9e]">Original photo</p>
-              </div>
-              <div>
-                <div className="rounded-xl bg-[#0c0d10] border border-white/10 flex items-center justify-center overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={result.gradcam_overlay}
-                    alt="Grad-CAM heat map"
-                    className="w-full max-h-[500px] object-contain"
-                  />
-                </div>
-                <p className="mt-2.5 text-[12px] text-[#9a9a9e]">
-                  Brighter areas carried more weight in the CNN score
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* S-Curve */}
-          <div>
-            <h3 className="text-[16px] font-medium text-white mb-5">
-              Sigmoid fusion curve
-            </h3>
-            <SigmoidChart
-              probability={result.probability_ai}
-              logitZ={logitZ}
-              tLow={result.thresholds.t_low}
-              tHigh={result.thresholds.t_high}
-              weights={result.weights}
-              scores={{
-                cnn: result.evidence.cnn.score,
-                freq: result.evidence.frequency.score,
-                depth: result.evidence.depth.score,
-              }}
-            />
-          </div>
-
-          {/* Breakdown */}
-          <div>
-            <h3 className="text-[16px] font-medium text-white mb-4">
-              Module breakdown
-            </h3>
-            <div className="border-b border-white/10">
-              <EvidenceRow
-                title="CNN (EfficientNet-B0)"
-                score={result.evidence.cnn.score}
-                summary={result.evidence.cnn.summary}
-              />
-              <EvidenceRow
-                title="Frequency (2D FFT)"
-                score={result.evidence.frequency.score}
-                summary={result.evidence.frequency.summary}
-                detail={`High/low energy ratio: ${result.evidence.frequency.high_to_low_energy_ratio}`}
-              />
-              <EvidenceRow
-                title="Depth (MiDaS)"
-                score={result.evidence.depth.score}
-                summary={result.evidence.depth.summary}
-                detail={
-                  result.evidence.depth.edge_agreement !== null
-                    ? `Edge agreement: ${result.evidence.depth.edge_agreement}`
-                    : undefined
-                }
-              />
-              <div className="border-t border-white/10 py-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-baseline">
-                <div className="md:col-span-4">
-                  <h4 className="text-[15px] font-medium text-white">Metadata (EXIF)</h4>
-                  {result.evidence.metadata.software && (
-                    <p className="text-[12px] font-mono-num text-[#9a9a9e] mt-1">
-                      Software: {result.evidence.metadata.software}
-                    </p>
-                  )}
-                </div>
-                <div className="md:col-span-6">
-                  <p className="text-[14px] text-[#9a9a9e] leading-[1.6]">
-                    {result.evidence.metadata.summary}
-                  </p>
-                </div>
-                <div className="md:col-span-2 md:text-right">
-                  <span className="text-[13px] capitalize text-white">
-                    {result.evidence.metadata.signal.replace("_", " ")}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ResultsPanel result={result} preview={preview} />
         </section>
       )}
 

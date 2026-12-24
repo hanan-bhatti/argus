@@ -6,6 +6,7 @@ feeds them to a lightweight scikit-learn classifier.
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +15,23 @@ import joblib
 import numpy as np
 import torch
 from PIL import Image
+
+
+def depth_to_base64_png(depth_map: np.ndarray, max_side: int = 512) -> str:
+    """Normalize a 2D MiDaS depth map, apply INFERNO colormap, and encode as PNG data URI."""
+    d = depth_map.astype(np.float32)
+    d = (d - d.min()) / (d.max() - d.min() + 1e-6)
+    h, w = d.shape
+    scale = min(1.0, max_side / max(h, w))
+    if scale < 1.0:
+        d = cv2.resize(d, (max(1, int(w * scale)), max(1, int(h * scale))), interpolation=cv2.INTER_AREA)
+    gray_u8 = np.clip(d * 255.0, 0, 255).astype(np.uint8)
+    colored_bgr = cv2.applyColorMap(gray_u8, cv2.COLORMAP_INFERNO)
+    ok, buf = cv2.imencode(".png", colored_bgr)
+    if not ok:
+        return ""
+    b64 = base64.b64encode(buf.tobytes()).decode("ascii")
+    return f"data:image/png;base64,{b64}"
 
 
 def compute_depth_stats(depth_map: np.ndarray, image: Image.Image) -> np.ndarray:
@@ -139,7 +157,9 @@ class DepthBranch:
             }
 
         feats = compute_depth_stats(depth_map, image)
-        edge_corr = float(feats[-1])
+        depth_mean, depth_std, grad_mean, grad_std, lap_var, edge_corr = (
+            float(x) for x in feats
+        )
         if self.classifier_loaded and self.classifier is not None:
             prob = float(self.classifier.predict_proba(feats.reshape(1, -1))[0, 1])
             note = "Trained MiDaS depth-consistency classifier score."
@@ -150,6 +170,14 @@ class DepthBranch:
         return prob, {
             "score": round(prob, 4),
             "edge_agreement": round(edge_corr, 4),
+            "stats": {
+                "mean": round(depth_mean, 3),
+                "std": round(depth_std, 3),
+                "grad_mean": round(grad_mean, 3),
+                "grad_std": round(grad_std, 3),
+                "laplacian_var": round(lap_var, 4),
+            },
+            "depth_map_image": depth_to_base64_png(depth_map),
             "midas_loaded": True,
             "model_loaded": self.classifier_loaded,
             "summary": note,
