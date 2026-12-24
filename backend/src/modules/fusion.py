@@ -49,11 +49,33 @@ class FusionModel:
             return "likely_real"
         return "inconclusive"
 
+    def get_params(self) -> dict[str, float]:
+        if self.loaded and self.model is not None and hasattr(self.model, "coef_"):
+            coef = self.model.coef_[0]
+            intercept = float(self.model.intercept_[0])
+            return {
+                "intercept": round(intercept, 4),
+                "w_cnn": round(float(coef[0]), 4),
+                "w_freq": round(float(coef[1]), 4),
+                "w_depth": round(float(coef[2]), 4),
+            }
+        # Approximate linear fallback parameters matching weighted average
+        return {"intercept": -2.0, "w_cnn": 2.6, "w_freq": 1.0, "w_depth": 0.4}
+
     def combine(self, s_cnn: float, s_freq: float, s_depth: float) -> dict[str, Any]:
         prob = self.predict_proba(s_cnn, s_freq, s_depth)
         label = self.verdict(prob)
+        params = self.get_params()
+        if self.loaded and self.model is not None and hasattr(self.model, "decision_function"):
+            x = np.array([[s_cnn, s_freq, s_depth]], dtype=np.float32)
+            logit_z = float(self.model.decision_function(x)[0])
+        else:
+            clamped = float(np.clip(prob, 1e-5, 1.0 - 1e-5))
+            logit_z = float(np.log(clamped / (1.0 - clamped)))
         return {
             "probability_ai": round(prob, 4),
+            "logit_z": round(logit_z, 4),
+            "weights": params,
             "verdict": label,
             "thresholds": {"t_low": self.t_low, "t_high": self.t_high},
             "model_loaded": self.loaded,

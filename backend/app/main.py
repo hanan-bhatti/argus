@@ -154,6 +154,8 @@ async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
         "filename": file.filename,
         "verdict": fusion_result["verdict"],
         "probability_ai": fusion_result["probability_ai"],
+        "logit_z": fusion_result["logit_z"],
+        "weights": fusion_result["weights"],
         "thresholds": fusion_result["thresholds"],
         "weights_loaded": weights_loaded,
         "inference_ms": elapsed_ms,
