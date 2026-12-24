@@ -627,21 +627,24 @@ export default function ResultsPanel({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
                 <div className="lg:col-span-5 flex flex-col">
                   {result.evidence.frequency.spectrum_image ? (
-                    <div className="border border-white/12 bg-[#08090c] p-4 sm:p-5 flex-1 flex flex-col items-center justify-center">
+                    <div className="border border-white/12 bg-[#08090c] p-4 sm:p-5 flex-1 flex flex-col items-center justify-between gap-3">
+                      <div className="w-full flex items-center justify-between text-[11px] font-mono-num text-[#808086]">
+                        <span className="text-[#d4d4d8]">2D FFT spectrum</span>
+                        <span>log |F(u, v)|</span>
+                      </div>
                       <div className="relative inline-block">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={result.evidence.frequency.spectrum_image}
                           alt="2D FFT log-magnitude spectrum"
-                          className="max-h-[300px] w-auto h-auto object-contain block"
+                          className="max-h-[290px] w-auto h-auto object-contain block"
                         />
                         <span aria-hidden="true" className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t border-l border-white/45 pointer-events-none" />
+                        <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 w-3 h-3 border-t border-r border-white/45 pointer-events-none" />
+                        <span aria-hidden="true" className="absolute -bottom-1.5 -left-1.5 w-3 h-3 border-b border-l border-white/45 pointer-events-none" />
                         <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b border-r border-white/45 pointer-events-none" />
-                        <span className="absolute top-2.5 left-2.5 bg-[#050506]/80 border border-white/15 px-2 py-0.5 text-[10px] font-mono-num text-white/90 pointer-events-none">
-                          2D FFT
-                        </span>
                       </div>
-                      <p className="mt-3 text-[11px] font-mono-num text-[#808086]">
+                      <p className="text-[11px] font-mono-num text-[#808086]">
                         Center = low freq · edges = high freq
                       </p>
                     </div>
@@ -670,6 +673,13 @@ export default function ResultsPanel({
                         <RadialProfileChart
                           profile={result.evidence.frequency.radial_profile}
                         />
+                        <p className="mt-3 text-[12px] text-[#9a9a9e]">
+                          {result.evidence.frequency.high_to_low_energy_ratio < 0.3
+                            ? "Mostly smooth or flat regions with very little high-frequency texture."
+                            : result.evidence.frequency.high_to_low_energy_ratio > 0.6
+                            ? "Strong fine detail or high-frequency noise across the image."
+                            : "Balanced energy falloff from low to high frequencies."}
+                        </p>
                       </div>
                     )}
 

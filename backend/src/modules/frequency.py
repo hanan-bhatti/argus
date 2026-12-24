@@ -16,6 +16,22 @@ import numpy as np
 from PIL import Image
 
 
+def _compute_display_spectrum(image: Image.Image, size: int = 256) -> np.ndarray:
+    """Compute a Hann-windowed 2D FFT log-magnitude spectrum for clean visual display.
+
+    Windowing removes the artificial '+' cross caused by rectangular image border wrap-around,
+    without altering the unwindowed features fed into the trained classifier.
+    """
+    gray = np.asarray(image.convert("L").resize((size, size)), dtype=np.float32) / 255.0
+    gray = gray - float(gray.mean())
+    wy = np.hanning(size).astype(np.float32)
+    wx = np.hanning(size).astype(np.float32)
+    window = np.outer(wy, wx)
+    fft = np.fft.fft2(gray * window)
+    fft_shift = np.fft.fftshift(fft)
+    return np.log1p(np.abs(fft_shift))
+
+
 def _spectrum_to_base64_png(mag: np.ndarray) -> str:
     """Normalize a 2D log-magnitude FFT array and encode as a grayscale PNG data URI."""
     import io
@@ -100,7 +116,7 @@ class FrequencyBranch:
                 "std": round(mag_std, 3),
             },
             "radial_profile": [round(float(v), 3) for v in radial_means],
-            "spectrum_image": _spectrum_to_base64_png(mag),
+            "spectrum_image": _spectrum_to_base64_png(_compute_display_spectrum(image)),
             "model_loaded": self.loaded,
             "summary": note,
         }
