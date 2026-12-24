@@ -10,6 +10,12 @@ import { validateImageFile } from "@/lib/validateImage";
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "https://argus-api-45230346756.us-east1.run.app";
 
+const SAMPLES = [
+  { label: "Rainy alley", url: "/images/samples/rainy-alley.jpg", name: "rainy-alley.jpg", type: "image/jpeg" },
+  { label: "Prism sculpture", url: "/images/samples/prism-bust.jpg", name: "prism-bust.jpg", type: "image/jpeg" },
+  { label: "Concrete hallway", url: "/images/samples/brutalist-hall.jpg", name: "brutalist-hall.jpg", type: "image/jpeg" },
+];
+
 export default function HomePage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const studioRef = useRef<HTMLElement | null>(null);
@@ -107,17 +113,51 @@ export default function HomePage() {
       void acceptFile(dropped);
     };
 
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const items = Array.from(e.clipboardData?.items ?? []);
+      const imgItem = items.find((item) => item.type.startsWith("image/"));
+      if (!imgItem) return;
+      const pastedFile = imgItem.getAsFile();
+      if (!pastedFile) return;
+      e.preventDefault();
+      void acceptFile(pastedFile);
+    };
+
     window.addEventListener("dragenter", onDragEnter);
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
+    window.addEventListener("paste", onPaste);
     return () => {
       window.removeEventListener("dragenter", onDragEnter);
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
+      window.removeEventListener("paste", onPaste);
     };
   }, [acceptFile]);
+
+  const handleLoadSample = async (sample: (typeof SAMPLES)[number]) => {
+    try {
+      setError(null);
+      const res = await fetch(sample.url);
+      if (!res.ok) throw new Error("Sample unavailable");
+      const blob = await res.blob();
+      const sampleFile = new File([blob], sample.name, { type: sample.type });
+      await acceptFile(sampleFile);
+    } catch {
+      setError("Could not load that sample image.");
+    }
+  };
 
   const handleAnalyze = async () => {
     if (!file || loading) return;
@@ -359,13 +399,39 @@ export default function HomePage() {
           ) : (
             <div className="py-12 text-center">
               <p className="text-[20px] font-light text-white">
-                {dragging ? "Drop to load" : "Drop a photo anywhere, or click to choose"}
+                {dragging
+                  ? "Drop to load"
+                  : "Drop a photo anywhere, click to choose, or paste (Ctrl+V)"}
               </p>
               <p className="mt-2 text-[13px] text-[#9a9a9e]">
                 Supports common still image formats up to 15 MB.
               </p>
             </div>
           )}
+        </div>
+
+        {/* One-click sample strip with crisp thumbnails */}
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <span className="text-[12px] font-mono-num text-[#808086] mr-1">
+            Try a sample
+          </span>
+          {SAMPLES.map((sample) => (
+            <button
+              key={sample.name}
+              type="button"
+              onClick={() => void handleLoadSample(sample)}
+              className="press-target inline-flex items-center gap-2 rounded-full border border-white/15 bg-transparent pl-1.5 pr-3.5 py-1 text-[12px] text-[#b4b4b8] hover-brighten hover:text-white"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={sample.url}
+                alt=""
+                aria-hidden="true"
+                className="w-6 h-6 rounded-full object-cover border border-white/15 shrink-0"
+              />
+              <span>{sample.label}</span>
+            </button>
+          ))}
         </div>
 
         {error && (

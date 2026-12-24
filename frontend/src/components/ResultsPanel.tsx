@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import SigmoidChart from "@/components/SigmoidChart";
+import { downloadReportPng } from "@/lib/exportReport";
 
 export interface PredictionResult {
   filename: string;
@@ -273,8 +274,19 @@ export default function ResultsPanel({
   const [depthMode, setDepthMode] = useState<"side" | "overlay">("side");
   const [depthAlpha, setDepthAlpha] = useState(65);
   const [showTech, setShowTech] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const compareRef = React.useRef<HTMLDivElement | null>(null);
   const draggingWipeRef = React.useRef(false);
+
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await downloadReportPng(result, preview);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const updateWipeFromClientX = (clientX: number) => {
     const el = compareRef.current;
@@ -330,13 +342,22 @@ export default function ResultsPanel({
             <span className="text-[#b4b4b8]">{result.filename}</span>
           </p>
         </div>
-        <div className="max-w-sm text-[13px] text-[#9a9a9e] leading-[1.6]">
-          <p>
+        <div className="max-w-sm text-[13px] text-[#9a9a9e] leading-[1.6] flex flex-col md:items-end gap-3">
+          <button
+            type="button"
+            onClick={handleExport}
+            disabled={exporting}
+            className="press-target inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/[0.03] px-4 py-2 text-[12px] font-mono-num text-white hover-brighten hover:bg-white hover:text-[#050506] disabled:opacity-50 w-fit"
+          >
+            <span>{exporting ? "Exporting..." : "Download report (PNG)"}</span>
+            <span aria-hidden="true">↓</span>
+          </button>
+          <p className="md:text-right">
             Scores between {Math.round(result.thresholds.t_low * 100)}% and{" "}
             {Math.round(result.thresholds.t_high * 100)}% are marked inconclusive.
           </p>
           {!result.evidence.metadata.has_exif && (
-            <p className="mt-2 text-[#d4d4d8]">
+            <p className="text-[#d4d4d8] md:text-right">
               No camera EXIF found. Shared or screenshotted photos strip metadata, and flat graphics fall outside typical camera photos.
             </p>
           )}
