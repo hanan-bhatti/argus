@@ -2,7 +2,9 @@
 
 import React, { useRef, useState } from "react";
 import ArgusLogo from "@/components/ArgusLogo";
+import Footer from "@/components/Footer";
 import SigmoidChart from "@/components/SigmoidChart";
+import TeamAndProposal from "@/components/TeamAndProposal";
 import { validateImageFile } from "@/lib/validateImage";
 
 interface PredictionResult {
@@ -182,12 +184,15 @@ export default function HomePage() {
           <ArgusLogo size={20} />
           <span>Argus</span>
         </a>
-        <nav className="flex items-center gap-7 text-[13px] text-[#9a9a9e]">
+        <nav className="flex items-center gap-6 sm:gap-7 text-[13px] text-[#b4b4b8]">
           <a href="#studio" className="hover:text-white transition-colors">
-            Check an image
+            Check
           </a>
           <a href="#benchmark" className="hover:text-white transition-colors">
             Benchmark
+          </a>
+          <a href="#proposal" className="hover:text-white transition-colors">
+            Team
           </a>
         </nav>
       </header>
@@ -497,35 +502,28 @@ export default function HomePage() {
           </h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 border-t border-white/15 pt-10">
             <div>
-              <p className="text-[38px] font-light font-mono-num text-white">95.0%</p>
-              <p className="mt-2 text-[13px] text-[#9a9a9e]">Accuracy on 6 seen generators</p>
+              <p className="text-[44px] font-light font-mono-num text-white">95.0%</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">Accuracy on 6 seen generators</p>
             </div>
             <div>
-              <p className="text-[38px] font-light font-mono-num text-white">80.1%</p>
-              <p className="mt-2 text-[13px] text-[#9a9a9e]">Accuracy on unseen BigGAN</p>
+              <p className="text-[44px] font-light font-mono-num text-white">80.1%</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">Accuracy on unseen BigGAN</p>
             </div>
             <div>
-              <p className="text-[38px] font-light font-mono-num text-white">0.960</p>
-              <p className="mt-2 text-[13px] text-[#9a9a9e]">BigGAN ROC-AUC</p>
+              <p className="text-[44px] font-light font-mono-num text-white">0.960</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">BigGAN ROC-AUC</p>
             </div>
             <div>
-              <p className="text-[38px] font-light font-mono-num text-white">+5.9%</p>
-              <p className="mt-2 text-[13px] text-[#9a9a9e]">Gain over CNN-only baseline</p>
+              <p className="text-[44px] font-light font-mono-num text-white">+5.9%</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">Gain over CNN-only baseline</p>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="border-t border-white/10">
-        <div className="mx-auto max-w-[1200px] px-6 sm:px-10 py-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-[12px] text-[#9a9a9e]">
-          <div className="inline-flex items-center gap-2 text-white">
-            <ArgusLogo size={16} />
-            <span>Argus</span>
-          </div>
-          <p>Scores are probabilities, not proof. Academic use only.</p>
-        </div>
-      </footer>
+      <TeamAndProposal />
+
+      <Footer />
     </div>
   );
 }
