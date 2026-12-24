@@ -71,52 +71,193 @@ function computeFallbackLogit(prob: number): number {
 }
 
 function RadialProfileChart({ profile }: { profile: number[] }) {
-  const w = 480;
-  const h = 156;
-  const padL = 30;
-  const padR = 14;
-  const padT = 14;
-  const padB = 26;
+  const svgRef = React.useRef<SVGSVGElement | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const w = 520;
+  const h = 196;
+  const padL = 38;
+  const padR = 16;
+  const padT = 20;
+  const padB = 34;
   const innerW = w - padL - padR;
   const innerH = h - padT - padB;
 
   const min = Math.min(...profile);
   const max = Math.max(...profile);
   const span = Math.max(0.01, max - min);
+  const n = Math.max(1, profile.length - 1);
 
-  const pts = profile.map((v, i) => {
-    const x = padL + (i / Math.max(1, profile.length - 1)) * innerW;
-    const y = padT + (1 - (v - min) / span) * innerH;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
+  const xOf = (i: number) => padL + (i / n) * innerW;
+  const yOf = (v: number) => padT + (1 - (v - min) / span) * innerH;
 
+  const pts = profile.map((v, i) => `${xOf(i).toFixed(1)},${yOf(v).toFixed(1)}`);
   const areaPts = [
     `${padL},${padT + innerH}`,
     ...pts,
     `${padL + innerW},${padT + innerH}`,
   ].join(" ");
 
+  const lowEndX = padL + 0.2 * innerW;
+  const midEndX = padL + 0.6 * innerW;
+
+  const handleMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const el = svgRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * w;
+    if (svgX < padL || svgX > w - padR) {
+      setHoverIdx(null);
+      return;
+    }
+    const idx = Math.round(((svgX - padL) / innerW) * n);
+    setHoverIdx(Math.max(0, Math.min(profile.length - 1, idx)));
+  };
+
+  const zoneName = (i: number) => {
+    const frac = i / n;
+    if (frac < 0.2) return "Low freq";
+    if (frac < 0.6) return "Mid freq";
+    return "High freq";
+  };
+
+  const hx = hoverIdx !== null ? xOf(hoverIdx) : 0;
+  const hy = hoverIdx !== null ? yOf(profile[hoverIdx]) : 0;
+  const tipW = 128;
+  const tipH = 44;
+  const tx = hx + 12 + tipW > w - padR ? hx - tipW - 12 : hx + 12;
+  const ty = Math.max(padT + 2, Math.min(padT + innerH - tipH - 2, hy - tipH / 2));
+
   return (
     <svg
+      ref={svgRef}
       viewBox={`0 0 ${w} ${h}`}
-      className="w-full h-auto block"
+      className="w-full h-auto block cursor-crosshair touch-none select-none"
       role="img"
       aria-label="2D FFT radial energy profile from low to high frequency"
+      onPointerMove={handleMove}
+      onPointerLeave={() => setHoverIdx(null)}
     >
-      <line x1={padL} y1={padT + innerH} x2={w - padR} y2={padT + innerH} stroke="rgba(255,255,255,0.2)" />
-      <line x1={padL} y1={padT} x2={padL} y2={padT + innerH} stroke="rgba(255,255,255,0.2)" />
-      <polygon points={areaPts} fill="rgba(255,255,255,0.06)" />
-      <polyline fill="none" stroke="#f5f5f4" strokeWidth="1.75" points={pts.join(" ")} />
-      <text x={padL} y={h - 8} fill="#808086" fontSize="10" fontFamily="var(--font-mono), monospace">
-        Low freq
+      <defs>
+        <linearGradient id="fftAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="rgba(255,255,255,0.16)" />
+          <stop offset="100%" stopColor="rgba(255,255,255,0.0)" />
+        </linearGradient>
+      </defs>
+
+      {/* Band shading matching backend 0.2 / 0.6 radial cuts */}
+      <rect x={padL} y={padT} width={lowEndX - padL} height={innerH} fill="rgba(255,255,255,0.035)" />
+      <rect x={midEndX} y={padT} width={w - padR - midEndX} height={innerH} fill="rgba(255,255,255,0.02)" />
+
+      {/* Horizontal gridlines */}
+      {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+        const y = padT + t * innerH;
+        return (
+          <line
+            key={t}
+            x1={padL}
+            y1={y}
+            x2={w - padR}
+            y2={y}
+            stroke="rgba(255,255,255,0.06)"
+            strokeWidth="1"
+          />
+        );
+      })}
+
+      {/* Band separator lines */}
+      <line x1={lowEndX} y1={padT} x2={lowEndX} y2={padT + innerH} stroke="rgba(255,255,255,0.18)" strokeDasharray="3 4" />
+      <line x1={midEndX} y1={padT} x2={midEndX} y2={padT + innerH} stroke="rgba(255,255,255,0.18)" strokeDasharray="3 4" />
+
+      {/* Axes */}
+      <line x1={padL} y1={padT + innerH} x2={w - padR} y2={padT + innerH} stroke="rgba(255,255,255,0.28)" />
+      <line x1={padL} y1={padT} x2={padL} y2={padT + innerH} stroke="rgba(255,255,255,0.28)" />
+
+      {/* Area + curve */}
+      <polygon points={areaPts} fill="url(#fftAreaGrad)" />
+      <polyline fill="none" stroke="#f5f5f4" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={pts.join(" ")} />
+
+      {/* Zone headers */}
+      <text x={(padL + lowEndX) / 2} y={padT + 12} textAnchor="middle" fill="#808086" fontSize="9.5" fontFamily="var(--font-mono), monospace">
+        LOW
       </text>
-      <text x={padL + innerW / 2} y={h - 8} textAnchor="middle" fill="#808086" fontSize="10" fontFamily="var(--font-mono), monospace">
-        Mid freq
+      <text x={(lowEndX + midEndX) / 2} y={padT + 12} textAnchor="middle" fill="#808086" fontSize="9.5" fontFamily="var(--font-mono), monospace">
+        MID
       </text>
-      <text x={w - padR} y={h - 8} textAnchor="end" fill="#808086" fontSize="10" fontFamily="var(--font-mono), monospace">
-        High freq
+      <text x={(midEndX + w - padR) / 2} y={padT + 12} textAnchor="middle" fill="#808086" fontSize="9.5" fontFamily="var(--font-mono), monospace">
+        HIGH
       </text>
+
+      {/* Y axis min/max */}
+      <text x={padL - 7} y={padT + 4} textAnchor="end" fill="#808086" fontSize="9.5" fontFamily="var(--font-mono), monospace">
+        {max.toFixed(1)}
+      </text>
+      <text x={padL - 7} y={padT + innerH + 3} textAnchor="end" fill="#808086" fontSize="9.5" fontFamily="var(--font-mono), monospace">
+        {min.toFixed(1)}
+      </text>
+
+      {/* X axis ticks */}
+      <text x={padL} y={h - 10} fill="#9a9a9e" fontSize="10" fontFamily="var(--font-mono), monospace">
+        DC (0)
+      </text>
+      <text x={padL + innerW / 2} y={h - 10} textAnchor="middle" fill="#9a9a9e" fontSize="10" fontFamily="var(--font-mono), monospace">
+        Radial frequency bin
+      </text>
+      <text x={w - padR} y={h - 10} textAnchor="end" fill="#9a9a9e" fontSize="10" fontFamily="var(--font-mono), monospace">
+        Bin {profile.length}
+      </text>
+
+      {/* Interactive hover scrubber */}
+      {hoverIdx !== null && (
+        <g pointerEvents="none">
+          <line x1={hx} y1={padT} x2={hx} y2={padT + innerH} stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+          <circle cx={hx} cy={hy} r="4" fill="#f5f5f4" />
+          <circle cx={hx} cy={hy} r="8" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="1" />
+          <g transform={`translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`}>
+            <rect width={tipW} height={tipH} rx="4" fill="#15161b" stroke="rgba(255,255,255,0.25)" />
+            <text x="10" y="18" fill="#f5f5f4" fontSize="11" fontFamily="var(--font-mono), monospace">
+              Bin {hoverIdx + 1} · {profile[hoverIdx].toFixed(2)}
+            </text>
+            <text x="10" y="34" fill="#a1a1a6" fontSize="10" fontFamily="var(--font-mono), monospace">
+              {zoneName(hoverIdx)}
+            </text>
+          </g>
+        </g>
+      )}
     </svg>
+  );
+}
+
+function ImagePlate({
+  src,
+  alt,
+  label,
+}: {
+  src: string | null | undefined;
+  alt: string;
+  label: string;
+}) {
+  return (
+    <div className="border border-white/12 bg-[#08090c] p-4 sm:p-5 flex items-center justify-center">
+      <div className="relative inline-block max-w-full">
+        {src && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={src}
+            alt={alt}
+            className="max-h-[440px] max-w-full w-auto h-auto object-contain block"
+          />
+        )}
+        <span aria-hidden="true" className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t border-l border-white/45 pointer-events-none" />
+        <span aria-hidden="true" className="absolute -top-1.5 -right-1.5 w-3 h-3 border-t border-r border-white/45 pointer-events-none" />
+        <span aria-hidden="true" className="absolute -bottom-1.5 -left-1.5 w-3 h-3 border-b border-l border-white/45 pointer-events-none" />
+        <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b border-r border-white/45 pointer-events-none" />
+        <span className="absolute top-2.5 left-2.5 bg-[#050506]/80 border border-white/15 px-2 py-0.5 text-[10.5px] font-mono-num text-white/90 pointer-events-none">
+          {label}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -129,6 +270,8 @@ export default function ResultsPanel({
 }) {
   const [tab, setTab] = useState<ViewTab>("compare");
   const [wipe, setWipe] = useState(50);
+  const [depthMode, setDepthMode] = useState<"side" | "overlay">("side");
+  const [depthAlpha, setDepthAlpha] = useState(65);
   const [showTech, setShowTech] = useState(false);
   const compareRef = React.useRef<HTMLDivElement | null>(null);
   const draggingWipeRef = React.useRef(false);
@@ -318,77 +461,135 @@ export default function ResultsPanel({
           )}
 
           {tab === "heatmap" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div>
-                <div className="border border-white/12 bg-[#0c0d10] flex items-center justify-center overflow-hidden">
-                  {preview && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={preview}
-                      alt="Original uploaded image"
-                      className="w-full max-h-[480px] object-contain"
-                    />
-                  )}
-                </div>
-                <p className="mt-2.5 text-[12px] text-[#9a9a9e]">Original photo</p>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <ImagePlate src={preview} alt="Original uploaded image" label="Original" />
+                <ImagePlate src={result.gradcam_overlay} alt="Grad-CAM heat map" label="Grad-CAM focus" />
               </div>
-              <div>
-                <div className="border border-white/12 bg-[#0c0d10] flex items-center justify-center overflow-hidden">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={result.gradcam_overlay}
-                    alt="Grad-CAM heat map"
-                    className="w-full max-h-[480px] object-contain"
+              <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-3.5 text-[11px] font-mono-num text-[#9a9a9e]">
+                <div className="flex items-center gap-3">
+                  <span>Low weight</span>
+                  <div
+                    className="h-2 w-28 sm:w-36"
+                    style={{
+                      background:
+                        "linear-gradient(90deg, #1b1e63 0%, #2492d9 35%, #e8db46 70%, #e03a28 100%)",
+                    }}
                   />
+                  <span>High weight</span>
                 </div>
-                <p className="mt-2.5 text-[12px] text-[#9a9a9e]">Grad-CAM heatmap</p>
+                <span className="text-[#808086]">
+                  CNN attention map · {Math.round(result.evidence.cnn.score * 100)}% score
+                </span>
               </div>
             </div>
           )}
 
           {tab === "depth" && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {result.evidence.depth.depth_map_image ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <div className="border border-white/12 bg-[#0c0d10] flex items-center justify-center overflow-hidden">
-                      {preview && (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={preview}
-                          alt="Original photo"
-                          className="w-full max-h-[460px] object-contain"
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-1.5">
+                      {(["side", "overlay"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setDepthMode(m)}
+                          className={`press-target rounded-full px-3 py-1 text-[11px] font-mono-num border ${
+                            depthMode === m
+                              ? "border-white text-white bg-white/[0.08]"
+                              : "border-white/15 text-[#9a9a9e] hover-brighten hover:text-white"
+                          }`}
+                        >
+                          {m === "side" ? "Side by side" : "Overlay blend"}
+                        </button>
+                      ))}
+                    </div>
+
+                    {depthMode === "overlay" && (
+                      <div className="flex items-center gap-3 w-48">
+                        <span className="text-[11px] font-mono-num text-[#808086]">Opacity</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          value={depthAlpha}
+                          onChange={(e) => setDepthAlpha(Number(e.target.value))}
+                          className="argus-slider"
+                          aria-label="Depth overlay opacity"
                         />
-                      )}
-                    </div>
-                    <p className="mt-2.5 text-[12px] text-[#9a9a9e]">Original photo</p>
+                        <span className="text-[11px] font-mono-num text-[#b4b4b8] w-8 text-right">
+                          {depthAlpha}%
+                        </span>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <div className="border border-white/12 bg-[#0c0d10] flex items-center justify-center overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={result.evidence.depth.depth_map_image}
-                        alt="2D MiDaS depth map"
-                        className="w-full max-h-[460px] object-contain"
-                      />
+
+                  {depthMode === "side" ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <ImagePlate src={preview} alt="Original photo" label="Original" />
+                      <ImagePlate src={result.evidence.depth.depth_map_image} alt="2D MiDaS depth map" label="MiDaS Depth" />
                     </div>
-                    <p className="mt-2.5 text-[12px] text-[#9a9a9e]">
-                      2D MiDaS depth map (brighter = closer)
-                    </p>
+                  ) : (
+                    <div className="border border-white/12 bg-[#08090c] p-4 sm:p-6 flex items-center justify-center">
+                      <div className="relative inline-block max-w-full">
+                        {preview && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={preview}
+                            alt="Original photo"
+                            className="max-h-[460px] max-w-full w-auto h-auto object-contain block"
+                          />
+                        )}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={result.evidence.depth.depth_map_image}
+                          alt="2D depth overlay"
+                          className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                          style={{ opacity: depthAlpha / 100 }}
+                        />
+                        <span className="absolute top-2.5 left-2.5 bg-[#050506]/80 border border-white/15 px-2 py-0.5 text-[10.5px] font-mono-num text-white/90 pointer-events-none">
+                          Depth overlay · {depthAlpha}%
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Inferno depth scale legend */}
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-3.5 text-[11px] font-mono-num text-[#9a9a9e]">
+                    <div className="flex items-center gap-3">
+                      <span>Far</span>
+                      <div
+                        className="h-2 w-28 sm:w-36"
+                        style={{
+                          background:
+                            "linear-gradient(90deg, #000004 0%, #420a68 28%, #932667 52%, #dd513a 74%, #fca50a 90%, #fcffa4 100%)",
+                        }}
+                      />
+                      <span>Near</span>
+                    </div>
+                    {result.evidence.depth.edge_agreement !== null &&
+                      Math.abs(result.evidence.depth.edge_agreement) < 0.05 &&
+                      (result.evidence.depth.stats?.laplacian_var ?? 1) < 0.01 && (
+                        <span className="text-[#d4d4d8]">
+                          Nearly flat scene — typical of a page, screenshot, or graphic.
+                        </span>
+                      )}
                   </div>
                 </div>
               ) : (
-                <div className="border border-white/12 bg-[#0c0d10] px-6 py-10 text-center">
-                  <p className="text-[15px] text-white">Depth map image unavailable from this API response.</p>
-                  <p className="text-[13px] text-[#9a9a9e] mt-1.5">
-                    Edge agreement score is still computed and included below. Redeploy the updated backend to stream the 2D depth map image.
-                  </p>
+                <div
+                  role="alert"
+                  className="border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-[13px] text-rose-200"
+                >
+                  Could not load the 2D depth map for this image.
                 </div>
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 border-t border-white/10 pt-5">
                 <div>
-                  <p className="text-[11px] font-mono-num text-[#808086]">Depth branch score</p>
+                  <p className="text-[11px] font-mono-num text-[#808086]">Depth score</p>
                   <p className="text-[22px] font-light font-mono-num text-white mt-1">
                     {Math.round(result.evidence.depth.score * 100)}%
                   </p>
@@ -422,38 +623,50 @@ export default function ResultsPanel({
           )}
 
           {tab === "frequency" && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-5">
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <div className="lg:col-span-5 flex flex-col">
                   {result.evidence.frequency.spectrum_image ? (
-                    <div className="border border-white/12 bg-[#050506] flex items-center justify-center overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={result.evidence.frequency.spectrum_image}
-                        alt="2D FFT log-magnitude spectrum"
-                        className="w-full max-h-[340px] object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="border border-white/12 bg-[#0c0d10] px-5 py-12 text-center">
-                      <p className="text-[14px] text-white">2D FFT image unavailable from this API response.</p>
-                      <p className="text-[12px] text-[#9a9a9e] mt-1.5">
-                        Redeploy the updated backend to display the spectrum image and radial curve.
+                    <div className="border border-white/12 bg-[#08090c] p-4 sm:p-5 flex-1 flex flex-col items-center justify-center">
+                      <div className="relative inline-block">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={result.evidence.frequency.spectrum_image}
+                          alt="2D FFT log-magnitude spectrum"
+                          className="max-h-[300px] w-auto h-auto object-contain block"
+                        />
+                        <span aria-hidden="true" className="absolute -top-1.5 -left-1.5 w-3 h-3 border-t border-l border-white/45 pointer-events-none" />
+                        <span aria-hidden="true" className="absolute -bottom-1.5 -right-1.5 w-3 h-3 border-b border-r border-white/45 pointer-events-none" />
+                        <span className="absolute top-2.5 left-2.5 bg-[#050506]/80 border border-white/15 px-2 py-0.5 text-[10px] font-mono-num text-white/90 pointer-events-none">
+                          2D FFT
+                        </span>
+                      </div>
+                      <p className="mt-3 text-[11px] font-mono-num text-[#808086]">
+                        Center = low freq · edges = high freq
                       </p>
                     </div>
+                  ) : (
+                    <div
+                      role="alert"
+                      className="border border-rose-500/35 bg-rose-500/10 px-5 py-4 text-[13px] text-rose-200"
+                    >
+                      Could not load the 2D FFT spectrum for this image.
+                    </div>
                   )}
-                  <p className="mt-2.5 text-[12px] text-[#9a9a9e]">
-                    2D FFT log-magnitude spectrum (DC center)
-                  </p>
                 </div>
 
-                <div className="lg:col-span-7 space-y-5">
+                <div className="lg:col-span-7 flex flex-col justify-between gap-4">
                   {result.evidence.frequency.radial_profile &&
                     result.evidence.frequency.radial_profile.length > 0 && (
-                      <div className="border border-white/12 bg-[#0c0d10] p-5">
-                        <p className="text-[12px] text-[#9a9a9e] mb-3">
-                          Radial energy profile (32 bins)
-                        </p>
+                      <div className="border border-white/12 bg-[#0c0d10] p-5 flex-1">
+                        <div className="flex items-baseline justify-between gap-2 mb-3">
+                          <p className="text-[12px] text-[#d4d4d8]">
+                            Radial energy profile
+                          </p>
+                          <p className="text-[11px] font-mono-num text-[#808086]">
+                            Hover curve to inspect bins
+                          </p>
+                        </div>
                         <RadialProfileChart
                           profile={result.evidence.frequency.radial_profile}
                         />
