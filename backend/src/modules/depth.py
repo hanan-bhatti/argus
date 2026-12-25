@@ -1,7 +1,9 @@
-"""Monocular depth-consistency branch using MiDaS_small (optional heavy load).
+"""Monocular depth-consistency branch using MiDaS_small.
 
-Computes depth smoothness and depth-vs-image-edge agreement statistics, then
-feeds them to a lightweight scikit-learn classifier.
+v2 upgrades over v1:
+- Adds depth quantiles, center-vs-border depth contrast, Sobel edge ratio,
+  and multi-scale depth-vs-image edge agreement.
+- Remains backward-compatible with legacy v1 6-feature ``depth_branch.joblib`` models.
 """
 
 from __future__ import annotations
@@ -34,14 +36,22 @@ def depth_to_base64_png(depth_map: np.ndarray, max_side: int = 512) -> str:
     return f"data:image/png;base64,{b64}"
 
 
-def compute_depth_stats(depth_map: np.ndarray, image: Image.Image) -> np.ndarray:
-    """Extract consistency statistics comparing predicted depth against image edges."""
+def _safe_corr(a: np.ndarray, b: np.ndarray) -> float:
+    af = a.ravel()
+    bf = b.ravel()
+    if af.std() > 1e-6 and bf.std() > 1e-6:
+        val = float(np.corrcoef(af, bf)[0, 1])
+        return val if np.isfinite(val) else 0.0
+    return 0.0
+
+
+def compute_depth_stats_v1(depth_map: np.ndarray, image: Image.Image) -> np.ndarray:
+    """Legacy v1 6-feature depth statistics."""
     depth = depth_map.astype(np.float32)
     depth = (depth - depth.min()) / (depth.max() - depth.min() + 1e-6)
 
     gray = np.asarray(image.convert("L").resize((depth.shape[1], depth.shape[0])), dtype=np.float32) / 255.0
 
-    # Gradients of depth and grayscale image
     gx_d = cv2.Sobel(depth, cv2.CV_32F, 1, 0, ksize=3)
     gy_d = cv2.Sobel(depth, cv2.CV_32F, 0, 1, ksize=3)
     grad_d = np.sqrt(gx_d ** 2 + gy_d ** 2)
@@ -50,26 +60,88 @@ def compute_depth_stats(depth_map: np.ndarray, image: Image.Image) -> np.ndarray
     gy_i = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
     grad_i = np.sqrt(gx_i ** 2 + gy_i ** 2)
 
-    # Smoothness & edge agreement
     depth_mean = float(depth.mean())
     depth_std = float(depth.std())
     grad_mean = float(grad_d.mean())
     grad_std = float(grad_d.std())
     lap_var = float(cv2.Laplacian(depth, cv2.CV_32F).var())
-
-    # Correlation between image edges and depth discontinuities
-    g_d_flat = grad_d.ravel()
-    g_i_flat = grad_i.ravel()
-    if g_d_flat.std() > 1e-6 and g_i_flat.std() > 1e-6:
-        edge_corr = float(np.corrcoef(g_d_flat, g_i_flat)[0, 1])
-    else:
-        edge_corr = 0.0
-
+    edge_corr = _safe_corr(grad_d, grad_i)
     return np.array([depth_mean, depth_std, grad_mean, grad_std, lap_var, edge_corr], dtype=np.float32)
 
 
+def compute_depth_stats(depth_map: np.ndarray, image: Image.Image) -> np.ndarray:
+    """Extract v2 richer geometric consistency statistics comparing depth against image edges."""
+    depth = depth_map.astype(np.float32)
+    depth = (depth - depth.min()) / (depth.max() - depth.min() + 1e-6)
+    h, w = depth.shape
+    gray = np.asarray(image.convert("L").resize((w, h)), dtype=np.float32) / 255.0
+
+    gx_d = cv2.Sobel(depth, cv2.CV_32F, 1, 0, ksize=3)
+    gy_d = cv2.Sobel(depth, cv2.CV_32F, 0, 1, ksize=3)
+    grad_d = np.sqrt(gx_d ** 2 + gy_d ** 2)
+
+    gx_i = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy_i = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    grad_i = np.sqrt(gx_i ** 2 + gy_i ** 2)
+
+    # Smoothness & multi-scale edge agreement
+    depth_mean = float(depth.mean())
+    depth_std = float(depth.std())
+    grad_mean = float(grad_d.mean())
+    grad_std = float(grad_d.std())
+    lap = cv2.Laplacian(depth, cv2.CV_32F)
+    lap_var = float(lap.var())
+    lap_p95 = float(np.percentile(np.abs(lap), 95))
+    edge_corr = _safe_corr(grad_d, grad_i)
+
+    # Downscaled coarse edge correlation (ignores fine texture noise)
+    ch, cw = max(8, h // 4), max(8, w // 4)
+    gd_small = cv2.resize(grad_d, (cw, ch), interpolation=cv2.INTER_AREA)
+    gi_small = cv2.resize(grad_i, (cw, ch), interpolation=cv2.INTER_AREA)
+    coarse_edge_corr = _safe_corr(gd_small, gi_small)
+
+    # Depth distribution quantiles
+    q10, q25, q50, q75, q90 = (float(v) for v in np.percentile(depth, [10, 25, 50, 75, 90]))
+    iqr = q75 - q25
+
+    # Center vs border depth contrast (AI portraits/objects often exhibit artificial bokeh depth falloff)
+    cy0, cy1 = h // 4, 3 * h // 4
+    cx0, cx1 = w // 4, 3 * w // 4
+    center = depth[cy0:cy1, cx0:cx1]
+    border_mask = np.ones((h, w), dtype=bool)
+    border_mask[cy0:cy1, cx0:cx1] = False
+    center_mean = float(center.mean()) if center.size else depth_mean
+    border_mean = float(depth[border_mask].mean()) if border_mask.any() else depth_mean
+    center_border_diff = center_mean - border_mean
+
+    # Edge energy ratio (depth edges vs image edges)
+    grad_ratio = grad_mean / (float(grad_i.mean()) + 1e-6)
+
+    return np.array(
+        [
+            depth_mean,
+            depth_std,
+            grad_mean,
+            grad_std,
+            lap_var,
+            edge_corr,
+            coarse_edge_corr,
+            lap_p95,
+            q10,
+            q25,
+            q50,
+            q75,
+            q90,
+            iqr,
+            center_border_diff,
+            grad_ratio,
+        ],
+        dtype=np.float32,
+    )
+
+
 class DepthBranch:
-    """Wrapper around MiDaS_small + trained depth consistency classifier."""
+    """Wrapper around MiDaS_small + trained depth consistency classifier (supports v1 and v2)."""
 
     def __init__(
         self,
@@ -81,13 +153,21 @@ class DepthBranch:
         self.device = device
         self.midas_model_type = midas_model_type
         self.classifier: Any = None
+        self.version = 2
         self.classifier_loaded = False
         self.midas: Any = None
         self.midas_transform: Any = None
         self.midas_loaded = False
 
         if model_path and Path(model_path).exists():
-            self.classifier = joblib.load(model_path)
+            obj = joblib.load(model_path)
+            if isinstance(obj, dict) and "model" in obj:
+                self.classifier = obj["model"]
+                self.version = int(obj.get("version", 2))
+            else:
+                self.classifier = obj
+                n_in = getattr(obj, "n_features_in_", 6)
+                self.version = 1 if n_in == 6 else 2
             self.classifier_loaded = True
 
         if enable_midas:
@@ -95,7 +175,6 @@ class DepthBranch:
 
     def _try_load_midas(self) -> None:
         try:
-            # Avoid interactive (y/N) prompt in Docker/Cloud Run when MiDaS pulls rwightman/gen-efficientnet-pytorch
             if not hasattr(torch.jit, "script"):
                 torch.jit.script = lambda fn=None, *a, **kw: fn if fn is not None else (lambda f: f)
             torch.hub._validate_not_a_forked_repo = lambda a, b, c: True
@@ -156,13 +235,21 @@ class DepthBranch:
                 "summary": "Depth estimation failed; returning neutral score (0.5).",
             }
 
-        feats = compute_depth_stats(depth_map, image)
+        feats = (
+            compute_depth_stats_v1(depth_map, image)
+            if self.version == 1
+            else compute_depth_stats(depth_map, image)
+        )
         depth_mean, depth_std, grad_mean, grad_std, lap_var, edge_corr = (
-            float(x) for x in feats
+            float(x) for x in feats[:6]
         )
         if self.classifier_loaded and self.classifier is not None:
             prob = float(self.classifier.predict_proba(feats.reshape(1, -1))[0, 1])
-            note = "Trained MiDaS depth-consistency classifier score."
+            note = (
+                "Trained v2 MiDaS depth-consistency classifier score."
+                if self.version >= 2
+                else "Trained MiDaS depth-consistency classifier score."
+            )
         else:
             prob = 0.5
             note = "Depth map computed; awaiting trained depth_branch.joblib."
@@ -180,5 +267,6 @@ class DepthBranch:
             "depth_map_image": depth_to_base64_png(depth_map),
             "midas_loaded": True,
             "model_loaded": self.classifier_loaded,
+            "feature_version": self.version,
             "summary": note,
         }

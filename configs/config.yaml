@@ -1,11 +1,11 @@
 project:
   name: Argus
-  version: "1.0.0"
-  description: "Hybrid Explainable AI-Generated Image Detection (Next.js + FastAPI)"
+  version: "2.0.0"
+  description: "Hybrid Explainable AI-Generated Image Detection (Next.js + FastAPI on Cloud Run)"
 
 dataset:
-  name: GenImage
-  target_total_images: 40000        # Balanced: 20,000 real + 20,000 AI-generated
+  name: GenImage+
+  target_total_images: 60000        # Balanced target: 30,000 real + 30,000 AI-generated (scales to available data)
   image_size: 224
   split:
     train: 0.70
@@ -15,52 +15,84 @@ dataset:
   # Generators included in training/validation/seen-test
   seen_generators:
     - stable_diffusion_v_1_4
+    - stable_diffusion_v_1_5
     - Midjourney
     - ADM
     - glide
     - wukong
     - VQDM
-  # Held-out generator completely excluded from train/val (unseen GAN test)
-  held_out_generator: BigGAN
-  held_out_samples_per_class: 2000  # 2,000 real + 2,000 BigGAN = 4,000 unseen test images
+  # Optional extra balanced real/ai folders under data/raw/ (e.g. documents, screenshots, newer generators)
+  extra_seen_sources:
+    - sdxl
+    - kandinsky
+    - pixart
+    - dalle3
+    - documents
+    - screenshots
+  # Held-out generators completely excluded from train/val (zero-shot unseen testing)
+  held_out_generators:
+    - BigGAN
+    - flux
+  held_out_generator: BigGAN        # Legacy alias kept for backward compatibility
+  held_out_samples_per_class: 2000  # Per unseen generator: 2,000 real + 2,000 AI = 4,000 images
 
 training:
   cnn:
-    backbone: efficientnet_b0
+    backbone: convnext_tiny         # Stronger generalization than efficientnet_b0; still fast on Cloud Run CPU
     pretrained: true
-    dropout: 0.2
-    optimizer: adam
+    dropout: 0.3
+    optimizer: adamw
     learning_rate: 0.0001
+    weight_decay: 0.01
+    label_smoothing: 0.05
     batch_size: 32
     epochs: 20
+    warmup_epochs: 1
     early_stopping_patience: 4
+    grad_clip_norm: 1.0
+    amp: true                       # Mixed precision (fp16) on Colab T4 GPU
     num_workers: 2
   augmentation:
+    use_random_resized_crop: true
+    crop_scale_min: 0.6
     random_horizontal_flip: true
-    gaussian_blur_prob: 0.15
-    jpeg_compression_prob: 0.25
-    jpeg_quality_min: 50
+    gaussian_blur_prob: 0.20
+    jpeg_compression_prob: 0.35
+    jpeg_quality_min: 35
     jpeg_quality_max: 95
+    webp_compression_prob: 0.15
+    webp_quality_min: 40
+    webp_quality_max: 95
+    resize_downup_prob: 0.15        # Simulates social media / messaging app downscaling
+    color_jitter_prob: 0.20
 
 branches:
   frequency:
     num_radial_bins: 32
-    model: logistic_regression      # lightweight, interpretable, fast CPU inference
+    model: hist_gradient_boosting   # Nonlinear, fast CPU inference, built into scikit-learn
+    max_samples: 15000
+    use_hann_window: true
+    native_patch_size: 256
   depth:
-    midas_model_type: MiDaS_small   # ~85 MB, suitable for CPU inference on HF Spaces / Cloud Run
-    model: logistic_regression
+    midas_model_type: MiDaS_small   # ~85 MB, already cached in Cloud Run Docker image
+    model: hist_gradient_boosting
+    max_samples: 8000
 
 fusion:
   model: logistic_regression
-  # Default thresholds (tuned automatically on validation set during train_fusion.py)
-  t_low: 0.35
-  t_high: 0.65
+  use_logits: true                  # Combine log-odds instead of raw probabilities
+  target_recall_min: 0.90           # Used when tuning validation thresholds
+  max_fpr: 0.08
+  # Default thresholds (overwritten automatically on validation set during train_fusion.py)
+  t_low: 0.30
+  t_high: 0.60
 
 paths:
   raw_data_dir: data/raw
   manifests_dir: data/manifests
   artifacts_dir: artifacts
-  cnn_checkpoint: artifacts/efficientnet_b0_best.pt
+  cnn_checkpoint: artifacts/cnn_best.pt
+  legacy_cnn_checkpoint: artifacts/efficientnet_b0_best.pt
   freq_model: artifacts/freq_branch.joblib
   depth_model: artifacts/depth_branch.joblib
   fusion_model: artifacts/fusion_model.joblib

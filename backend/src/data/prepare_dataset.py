@@ -162,23 +162,44 @@ def main() -> None:
     raw_dir = Path(cfg["paths"]["raw_data_dir"])
     out_dir = Path(cfg["paths"]["manifests_dir"])
     seed = ds_cfg["seed"]
-    seen_gens = ds_cfg["seen_generators"]
-    held_out = ds_cfg["held_out_generator"]
+    seen_gens = list(ds_cfg["seen_generators"])
+    extra_seen = list(ds_cfg.get("extra_seen_sources") or [])
+    all_seen_sources = seen_gens + [g for g in extra_seen if g not in seen_gens]
+
+    held_out_list = list(ds_cfg.get("held_out_generators") or [])
+    legacy_held_out = ds_cfg.get("held_out_generator")
+    if legacy_held_out and legacy_held_out not in held_out_list:
+        held_out_list.append(legacy_held_out)
+
+    # Only count sources that actually exist on disk when sizing balanced per-source caps
+    available_seen = [g for g in all_seen_sources if (raw_dir / g).exists()]
+    missing_seen = [g for g in all_seen_sources if not (raw_dir / g).exists()]
+    for g in missing_seen:
+        if g in seen_gens:
+            print(f"[WARN] Missing folder for seen generator '{g}': {raw_dir / g}")
+        else:
+            print(f"[INFO] Optional extra source '{g}' not present (skipping): {raw_dir / g}")
+
     target_total = ds_cfg["target_total_images"]
-    per_gen_per_class = (target_total // 2) // max(len(seen_gens), 1)
+    per_gen_per_class = (target_total // 2) // max(len(available_seen), 1)
 
     seen_hashes: set[str] = set()
     all_seen_real: list[dict] = []
     all_seen_ai: list[dict] = []
 
-    print(f"Target: {target_total:,} seen images (~{per_gen_per_class:,} per class per generator)")
-    for gen in seen_gens:
+    print(
+        f"Target: {target_total:,} seen images across {len(available_seen)} source(s) "
+        f"(~{per_gen_per_class:,} per class per source)"
+    )
+    for gen in available_seen:
         gen_dir = raw_dir / gen
-        if not gen_dir.exists():
-            print(f"[WARN] Missing folder for seen generator '{gen}': {gen_dir}")
-            continue
         r, a = collect_generator_images(
-            gen_dir, gen, max_per_class=per_gen_per_class, seed=seed, verify=not args.skip_verify, seen_hashes=seen_hashes
+            gen_dir,
+            gen,
+            max_per_class=per_gen_per_class,
+            seed=seed,
+            verify=not args.skip_verify,
+            seen_hashes=seen_hashes,
         )
         print(f"  {gen:25s} -> real: {len(r):5d}, ai: {len(a):5d}")
         all_seen_real.extend(r)
@@ -186,6 +207,8 @@ def main() -> None:
 
     # Strictly balance seen real vs AI
     n_bal = min(len(all_seen_real), len(all_seen_ai))
+    if n_bal == 0:
+        raise RuntimeError(f"No balanced real/AI images found under {raw_dir}. Check folder structure.")
     seen_rows = all_seen_real[:n_bal] + all_seen_ai[:n_bal]
     train_rows, val_rows, test_rows = stratified_split(
         seen_rows,
@@ -198,21 +221,26 @@ def main() -> None:
     write_csv(out_dir / "val.csv", val_rows)
     write_csv(out_dir / "test_seen.csv", test_rows)
 
-    # Held-out unseen GAN (BigGAN)
-    held_out_dir = raw_dir / held_out
-    if held_out_dir.exists():
+    # Held-out unseen generators (completely excluded from train/val/seen-test)
+    held_out_cap = ds_cfg.get("held_out_samples_per_class", 2000)
+    for held_out in held_out_list:
+        held_out_dir = raw_dir / held_out
+        if not held_out_dir.exists():
+            print(f"[INFO] Held-out generator folder not found (skipping): {held_out_dir}")
+            continue
         hr, ha = collect_generator_images(
             held_out_dir,
             held_out,
-            max_per_class=ds_cfg.get("held_out_samples_per_class", 2000),
+            max_per_class=held_out_cap,
             seed=seed,
             verify=not args.skip_verify,
             seen_hashes=seen_hashes,
         )
         nb = min(len(hr), len(ha))
+        if nb == 0:
+            print(f"[WARN] No balanced images found for held-out generator '{held_out}'.")
+            continue
         write_csv(out_dir / f"test_unseen_{held_out}.csv", hr[:nb] + ha[:nb])
-    else:
-        print(f"[WARN] Held-out generator folder not found: {held_out_dir}")
 
 
 if __name__ == "__main__":

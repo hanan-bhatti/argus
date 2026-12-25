@@ -42,10 +42,24 @@ async def lifespan(_app: FastAPI):
         cfg = yaml.safe_load(f)
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    cnn_model, cnn_loaded = load_cnn_model(_resolve(cfg["paths"]["cnn_checkpoint"]), device=device)
+    t_cfg = cfg["training"]["cnn"]
+    freq_cfg = cfg["branches"]["frequency"]
+    cnn_model, cnn_loaded = load_cnn_model(
+        _resolve(cfg["paths"]["cnn_checkpoint"]),
+        device=device,
+        dropout=float(t_cfg.get("dropout", 0.3)),
+        backbone_name=t_cfg.get("backbone", "convnext_tiny"),
+        fallback_checkpoint_path=(
+            _resolve(cfg["paths"]["legacy_cnn_checkpoint"])
+            if cfg["paths"].get("legacy_cnn_checkpoint")
+            else None
+        ),
+    )
     freq_branch = FrequencyBranch(
         model_path=_resolve(cfg["paths"]["freq_model"]),
-        num_radial_bins=cfg["branches"]["frequency"]["num_radial_bins"],
+        num_radial_bins=int(freq_cfg["num_radial_bins"]),
+        native_patch_size=int(freq_cfg.get("native_patch_size", 256)),
+        use_hann_window=bool(freq_cfg.get("use_hann_window", True)),
     )
     depth_branch = DepthBranch(
         model_path=_resolve(cfg["paths"]["depth_model"]),
@@ -209,11 +223,12 @@ async def predict(file: UploadFile = File(...)) -> dict[str, Any]:
         "evidence": {
             "cnn": {
                 "score": round(s_cnn, 4),
+                "backbone": state["cnn"].backbone_name,
                 "model_loaded": bool(state["cnn_loaded"]),
                 "summary": (
-                    "Fine-tuned EfficientNet-B0 score."
+                    f"Fine-tuned {state['cnn'].backbone_name} score."
                     if state["cnn_loaded"]
-                    else "ImageNet backbone fallback (train on Colab to load efficientnet_b0_best.pt)."
+                    else "ImageNet backbone fallback (train on Colab to load cnn_best.pt)."
                 ),
             },
             "frequency": freq_report,
