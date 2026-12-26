@@ -35,3 +35,6 @@ backend/.env
 
 # Local proposal document
 Argus.docx
+
+# Exceeds GitHub's 100 MB file limit (deploy via Cloud Run --source or Git LFS)
+artifacts/cnn_best.pt

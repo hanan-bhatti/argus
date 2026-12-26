@@ -20,24 +20,24 @@ const SCALE_POINTS: ScalePoint[] = [
   },
   {
     id: "cnn",
-    label: "CNN-only on BigGAN",
-    shortLabel: "CNN only",
-    value: 74.2,
-    note: "Fine-tuned EfficientNet-B0 alone when tested on 4,000 BigGAN images held out from training. Single-view classifiers lose accuracy on unfamiliar generators.",
+    label: "Argus v1 hybrid on BigGAN",
+    shortLabel: "v1 (unseen)",
+    value: 80.1,
+    note: "Argus v1 (EfficientNet-B0 + linear branches + prob-space fusion) tested on 4,000 BigGAN images held out from training. Recall was 65.0%.",
   },
   {
     id: "hybrid",
-    label: "Argus hybrid on BigGAN",
-    shortLabel: "Argus (unseen)",
-    value: 80.1,
-    note: "Same 4,000 unseen BigGAN images after fusing CNN, 2D FFT frequency, and MiDaS depth scores with logistic regression (+5.9 points over the CNN baseline).",
+    label: "Argus v2 hybrid on BigGAN",
+    shortLabel: "v2 (unseen)",
+    value: 95.0,
+    note: "Same 4,000 unseen BigGAN images with Argus v2 (ConvNeXt-Tiny + v2 Hann RGB+FFT + MiDaS HistGB + logit-space fusion): +15.0% accuracy and +27.7% recall over v1.",
   },
   {
     id: "seen",
-    label: "Argus on seen generators",
-    shortLabel: "Argus (seen)",
-    value: 95.0,
-    note: "Test accuracy across the 6 GenImage generators included during training (Midjourney, Stable Diffusion, ADM, GLIDE, Wukong, VQDM).",
+    label: "Argus v2 on 10 seen generators",
+    shortLabel: "v2 (seen)",
+    value: 97.6,
+    note: "Test accuracy (0.9970 ROC-AUC) across 10 training generators: SD 1.4, SD 1.5, Midjourney, ADM, GLIDE, Wukong, VQDM, SDXL, Kandinsky 2.2, and PixArt-Σ.",
   },
 ];
 
@@ -76,41 +76,41 @@ const PIPELINE_NODES: Record<NodeId, PipelineNode> = {
   cnn: {
     id: "cnn",
     code: "03A",
-    title: "EfficientNet-B0",
+    title: "ConvNeXt-Tiny",
     subtitle: "Spatial pixels",
     detail:
-      "Transfer-learned from ImageNet weights with a dropout(0.2) and single sigmoid head. Trained with binary cross-entropy on 224 x 224 RGB crops.",
+      "Fine-tuned with AdamW, cosine LR, label smoothing, AMP (fp16), and real-world JPEG/blur/crop augmentations across 10 generators.",
     formula: "L = -[ y log(p) + (1 - y) log(1 - p) ]",
-    caveat: "Strong on seen generators, weaker when a new generator changes texture statistics.",
+    caveat: "Strong on seen generators, weaker alone when a brand-new generator shifts texture statistics (24.2% recall on unseen BigGAN without the other branches).",
   },
   fft: {
     id: "fft",
     code: "03B",
     title: "2D FFT Spectrum",
-    subtitle: "Frequency domain",
+    subtitle: "Hann RGB + HistGB",
     detail:
-      "Computes the 2D Fourier transform and takes the log-magnitude spectrum. GAN and diffusion upsampling steps leave repeating energy spikes here.",
-    formula: "S(u, v) = log(1 + |F(u, v)|)",
+      "Extracts a Hann-windowed 2D FFT from a native-resolution center patch with radial mean/std, high-frequency peak stats, and RGB color residuals scored by HistGradientBoosting.",
+    formula: "S(u, v) = log(1 + |F(w · I)|)",
     caveat: "Heavy re-compression or aggressive resizing softens high-frequency cues.",
   },
   depth: {
     id: "depth",
     code: "03C",
     title: "MiDaS Depth",
-    subtitle: "3D consistency",
+    subtitle: "16 stats + HistGB",
     detail:
-      "Estimates a monocular depth map from the single image and measures depth smoothness and agreement with RGB image edges.",
+      "Estimates a monocular depth map and extracts 16 multi-scale edge agreement, quantile, center-vs-border contrast, and gradient ratio features scored by HistGradientBoosting.",
     formula: "edge_agreement = corr(|∇I|, |∇D|)",
     caveat: "Flat documents, screenshots, and graphics lack natural 3D depth, so the branch reads them less reliably.",
   },
   fusion: {
     id: "fusion",
     code: "04",
-    title: "Logistic Fusion",
-    subtitle: "Weighted probability",
+    title: "Logit-Space Fusion",
+    subtitle: "Log-odds weights",
     detail:
-      "A logistic regression model fitted on validation outputs combines the three branch scores into one calibrated probability with interpretable weights.",
-    formula: "p = σ( w₀ + w₁·s_cnn + w₂·s_freq + w₃·s_depth )",
+      "A logistic regression model fitted on branch log-odds (logits) combines CNN (0.982), FFT (0.902), and Depth (0.697) into one calibrated probability (0.9963 val ROC-AUC).",
+    formula: "p = σ( w₀ + w₁·logit(s_cnn) + w₂·logit(s_freq) + w₃·logit(s_depth) )",
     caveat: "Values between the lower and upper validation thresholds are reported as inconclusive instead of forcing a guess.",
   },
   output: {
@@ -177,10 +177,10 @@ const RESEARCH_TIMELINE = [
   {
     id: "argus2026",
     year: "2026",
-    name: "Argus",
-    method: "CNN + FFT + MiDaS + EXIF",
-    dataset: "GenImage subset (held-out BigGAN)",
-    gap: "Combines 4 independent checks with logistic fusion, Grad-CAM, and per-branch evidence.",
+    name: "Argus v2",
+    method: "ConvNeXt-Tiny + v2 FFT + MiDaS + Logit Fusion",
+    dataset: "56k images (10 seen + unseen BigGAN & FLUX)",
+    gap: "95.0% accuracy & 92.7% recall on unseen BigGAN (+27.7% vs v1), 0.974 AUC on unseen FLUX, and 0.997 AUC on seen test.",
   },
 ];
 
@@ -326,12 +326,12 @@ export default function ProposalShowcase() {
         {/* Hairline axis with clickable pins */}
         <div className="relative pt-14 pb-8">
           <div className="h-px w-full bg-white/15 relative">
-            {/* Highlight span between CNN-only and Argus unseen */}
+            {/* Highlight span between v1 and v2 Argus unseen */}
             <div
               className="absolute top-0 h-[2px] -mt-[0.5px] bg-white/60"
               style={{
-                left: `${((74.2 - 50) / 50) * 100}%`,
-                width: `${((80.1 - 74.2) / 50) * 100}%`,
+                left: `${((80.1 - 50) / 50) * 100}%`,
+                width: `${((95.0 - 80.1) / 50) * 100}%`,
               }}
             />
           </div>
@@ -809,7 +809,7 @@ export default function ProposalShowcase() {
       >
         <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 mb-8">
           <h3 className="text-[24px] sm:text-[30px] font-light tracking-[-0.02em] text-white">
-            Held-out BigGAN gain
+            Unseen BigGAN jump (v1 → v2)
           </h3>
           <p className="text-[12px] font-mono-num text-[#808086]">4,000 unseen images</p>
         </div>
@@ -817,21 +817,31 @@ export default function ProposalShowcase() {
         <div className="divide-y divide-white/10 border-t border-b border-white/10">
           <DumbbellRow
             metric="Accuracy"
-            baselineLabel="74.2%"
-            hybridLabel="80.1%"
-            delta="+5.9%"
-            baselinePos={74.2}
-            hybridPos={80.1}
-            min={65}
+            baselineLabel="80.1%"
+            hybridLabel="95.0%"
+            delta="+15.0%"
+            baselinePos={80.1}
+            hybridPos={95.0}
+            min={60}
+            max={100}
+          />
+          <DumbbellRow
+            metric="Recall (AI)"
+            baselineLabel="65.0%"
+            hybridLabel="92.7%"
+            delta="+27.7%"
+            baselinePos={65.0}
+            hybridPos={92.7}
+            min={60}
             max={100}
           />
           <DumbbellRow
             metric="ROC-AUC"
-            baselineLabel="0.906"
-            hybridLabel="0.960"
-            delta="+0.054"
-            baselinePos={90.6}
-            hybridPos={96.0}
+            baselineLabel="0.960"
+            hybridLabel="0.989"
+            delta="+0.029"
+            baselinePos={96.0}
+            hybridPos={98.9}
             min={85}
             max={100}
           />
@@ -839,11 +849,11 @@ export default function ProposalShowcase() {
         <div className="flex items-center gap-6 mt-4 text-[12px] text-[#9a9a9e]">
           <span className="inline-flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full border border-white/60 bg-[#050506]" />
-            CNN-only baseline
+            Argus v1 hybrid
           </span>
           <span className="inline-flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-white" />
-            Argus hybrid
+            Argus v2 hybrid
           </span>
         </div>
       </div>

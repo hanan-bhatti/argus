@@ -42,13 +42,13 @@ training:
     pretrained: true
     dropout: 0.3
     optimizer: adamw
-    learning_rate: 0.0001
+    learning_rate: 0.00015
     weight_decay: 0.01
     label_smoothing: 0.05
-    batch_size: 32
-    epochs: 20
+    batch_size: 64
+    epochs: 6
     warmup_epochs: 1
-    early_stopping_patience: 4
+    early_stopping_patience: 3
     grad_clip_norm: 1.0
     amp: true                       # Mixed precision (fp16) on Colab T4 GPU
     num_workers: 2
@@ -56,27 +56,27 @@ training:
     use_random_resized_crop: true
     crop_scale_min: 0.6
     random_horizontal_flip: true
-    gaussian_blur_prob: 0.20
-    jpeg_compression_prob: 0.35
+    gaussian_blur_prob: 0.15
+    jpeg_compression_prob: 0.20
     jpeg_quality_min: 35
     jpeg_quality_max: 95
-    webp_compression_prob: 0.15
+    webp_compression_prob: 0.0      # Disabled by default (Pillow WebP encode is slow on Colab CPU)
     webp_quality_min: 40
     webp_quality_max: 95
-    resize_downup_prob: 0.15        # Simulates social media / messaging app downscaling
-    color_jitter_prob: 0.20
+    resize_downup_prob: 0.10        # Simulates social media / messaging app downscaling
+    color_jitter_prob: 0.10
 
 branches:
   frequency:
     num_radial_bins: 32
     model: hist_gradient_boosting   # Nonlinear, fast CPU inference, built into scikit-learn
-    max_samples: 15000
+    max_samples: 10000
     use_hann_window: true
     native_patch_size: 256
   depth:
     midas_model_type: MiDaS_small   # ~85 MB, already cached in Cloud Run Docker image
     model: hist_gradient_boosting
-    max_samples: 8000
+    max_samples: 4000
 
 fusion:
   model: logistic_regression

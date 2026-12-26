@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import ArgusLogo from "@/components/ArgusLogo";
 import Footer from "@/components/Footer";
 import ResultsPanel, { PredictionResult } from "@/components/ResultsPanel";
@@ -264,9 +265,9 @@ export default function HomePage() {
           <a href="#studio" className="hover:text-white transition-colors">
             Check
           </a>
-          <a href="#benchmark" className="hover:text-white transition-colors">
-            Benchmark
-          </a>
+          <Link href="/benchmarks" className="hover:text-white transition-colors">
+            Benchmarks
+          </Link>
           <a href="#proposal" className="hover:text-white transition-colors">
             Team
           </a>
@@ -442,6 +443,10 @@ export default function HomePage() {
             {error}
           </p>
         )}
+
+        <p className="mt-5 text-[12px] text-[#808086]">
+          Argus can make mistakes. Results are probabilistic estimates, not proof—always double-check important images from their original source.
+        </p>
       </section>
 
       {/* Results */}
@@ -470,25 +475,42 @@ export default function HomePage() {
           className="absolute inset-0 bg-gradient-to-b from-[#050506]/80 via-[#050506]/60 to-[#050506]"
         />
         <div className="relative z-10 mx-auto max-w-[1200px] px-6 sm:px-10 py-24">
-          <h2 className="text-[28px] sm:text-[38px] font-light tracking-[-0.02em] text-white max-w-2xl mb-14">
-            Trained on 40,000 GenImage photos and tested on BigGAN without ever seeing it.
-          </h2>
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6 mb-14">
+            <div>
+              <p className="text-[12px] font-mono-num text-[#b4b4b8] uppercase tracking-[0.08em] mb-3">
+                Argus v2 · ConvNeXt-Tiny + Logit Fusion
+              </p>
+              <h2 className="text-[28px] sm:text-[38px] font-light tracking-[-0.02em] text-white max-w-2xl">
+                Trained on 56,290 images across 10 generators and tested zero-shot on BigGAN and FLUX.
+              </h2>
+            </div>
+            <Link
+              href="/benchmarks"
+              className="press-target inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/[0.04] px-6 py-2.5 text-[14px] text-white hover:bg-white hover:text-[#050506] shrink-0 w-fit"
+            >
+              <span>Compare v1 vs v2 →</span>
+            </Link>
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 border-t border-white/15 pt-10">
             <div>
+              <p className="text-[44px] font-light font-mono-num text-white">97.6%</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">Accuracy on 10 seen generators</p>
+              <p className="mt-1 text-[12px] font-mono-num text-emerald-300">+2.6% vs v1</p>
+            </div>
+            <div>
               <p className="text-[44px] font-light font-mono-num text-white">95.0%</p>
-              <p className="mt-2 text-[14px] text-[#d4d4d8]">Accuracy on 6 seen generators</p>
-            </div>
-            <div>
-              <p className="text-[44px] font-light font-mono-num text-white">80.1%</p>
               <p className="mt-2 text-[14px] text-[#d4d4d8]">Accuracy on unseen BigGAN</p>
+              <p className="mt-1 text-[12px] font-mono-num text-emerald-300">+15.0% vs v1</p>
             </div>
             <div>
-              <p className="text-[44px] font-light font-mono-num text-white">0.960</p>
-              <p className="mt-2 text-[14px] text-[#d4d4d8]">BigGAN ROC-AUC</p>
+              <p className="text-[44px] font-light font-mono-num text-white">92.7%</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">BigGAN AI recall (zero-shot)</p>
+              <p className="mt-1 text-[12px] font-mono-num text-emerald-300">+27.7% vs v1</p>
             </div>
             <div>
-              <p className="text-[44px] font-light font-mono-num text-white">+5.9%</p>
-              <p className="mt-2 text-[14px] text-[#d4d4d8]">Gain over CNN-only baseline</p>
+              <p className="text-[44px] font-light font-mono-num text-white">0.974</p>
+              <p className="mt-2 text-[14px] text-[#d4d4d8]">Unseen FLUX.1 Schnell ROC-AUC</p>
+              <p className="mt-1 text-[12px] font-mono-num text-[#9a9a9e]">New v2 test suite</p>
             </div>
           </div>
         </div>

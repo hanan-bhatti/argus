@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import ArgusLogo from "./ArgusLogo";
 
 const EASTER_EGGS = [
@@ -76,7 +77,7 @@ export default function Footer() {
               <span>Argus</span>
             </div>
             <p className="text-[15px] text-[#a1a1a6] leading-[1.65] max-w-sm">
-              Hybrid explainable AI image detection using EfficientNet-B0, 2D FFT frequency analysis, MiDaS depth consistency, and EXIF metadata.
+              Hybrid explainable AI image detection using ConvNeXt-Tiny, Hann-windowed 2D FFT frequency analysis, MiDaS depth consistency, logit-space fusion, and EXIF metadata.
             </p>
             <p className="text-[13px] text-[#808086]">
               Department of Computer Science · University of Engineering and Technology
@@ -85,15 +86,15 @@ export default function Footer() {
 
           <div className="md:col-span-2 space-y-3 text-[14px]">
             <p className="text-white font-medium mb-4">Navigation</p>
-            <a href="#studio" className="block text-[#a1a1a6] hover:text-white transition-colors">
+            <Link href="/#studio" className="block text-[#a1a1a6] hover:text-white transition-colors">
               Check an image
-            </a>
-            <a href="#benchmark" className="block text-[#a1a1a6] hover:text-white transition-colors">
-              Benchmark
-            </a>
-            <a href="#proposal" className="block text-[#a1a1a6] hover:text-white transition-colors">
+            </Link>
+            <Link href="/benchmarks" className="block text-[#a1a1a6] hover:text-white transition-colors">
+              v1 vs v2 Benchmarks
+            </Link>
+            <Link href="/#proposal" className="block text-[#a1a1a6] hover:text-white transition-colors">
               Proposal & team
-            </a>
+            </Link>
           </div>
 
           <div className="md:col-span-2 space-y-3 text-[14px]">
@@ -217,9 +218,17 @@ export default function Footer() {
             )}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-[12px] text-[#808086] pt-2 border-t border-white/10">
-            <p>Argus · Non-commercial academic project · UET Lahore</p>
-            <p>GenImage licensed under CC BY-NC-SA 4.0</p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-[12px] text-[#808086] pt-2 border-t border-white/10">
+            <p>Argus · Non-commercial academic project · UET Lahore · Can make mistakes</p>
+            <div className="flex flex-wrap items-center gap-5">
+              <Link href="/privacy" className="hover:text-white transition-colors">
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="hover:text-white transition-colors">
+                Terms of Service
+              </Link>
+              <span>GenImage CC BY-NC-SA 4.0</span>
+            </div>
           </div>
         </div>
       </div>

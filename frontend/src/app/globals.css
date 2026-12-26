@@ -74,6 +74,47 @@ body {
   transform: translateY(0);
 }
 
+/* GPU-composited horizontal data bar (scaleX instead of width) */
+.bar-fill {
+  transform-origin: left center;
+  transition:
+    transform 360ms var(--ease-out),
+    background-color 180ms ease;
+}
+
+/* GPU-composited dumbbell jump connector (scales from v1 node toward v2) */
+.jump-line {
+  transform-origin: left center;
+  animation: jump-grow 680ms var(--ease-out) var(--enter-delay, 180ms) both;
+}
+
+@keyframes jump-grow {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+/* Staggered mount entrance for hero/above-the-fold sections */
+.hero-enter {
+  animation: hero-in 480ms var(--ease-out) var(--enter-delay, 0ms) both;
+}
+
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* Clean panel swap on node/paper selection */
 @keyframes panel-in {
   from {
@@ -215,7 +256,14 @@ body {
     transform: none;
     transition: opacity 200ms ease;
   }
-  .panel-enter {
+  .panel-enter,
+  .hero-enter {
+    animation-name: panel-fade-only;
+  }
+  .bar-fill {
+    transition: background-color 180ms ease;
+  }
+  .jump-line {
     animation-name: panel-fade-only;
   }
   .roster-row[data-dimmed="true"] {

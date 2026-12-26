@@ -1,5 +1,8 @@
 {
-  "t_low": 0.35,
-  "t_high": 0.65,
-  "val_roc_auc": 0.9872
+  "t_low": 0.25,
+  "t_high": 0.35,
+  "t_decision": 0.455,
+  "val_roc_auc": 0.9963,
+  "val_brier": 0.0191,
+  "use_logits": true
 }

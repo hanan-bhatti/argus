@@ -10,3 +10,4 @@ notebooks
 **/*.pyc
 .venv
 venv
+artifacts/legacy_v1

@@ -13,3 +13,5 @@ venv
 # Explicitly include trained model artifacts for Cloud Run
 !artifacts/
 !artifacts/**
+artifacts/legacy_v1
+artifacts/legacy_v1/**
