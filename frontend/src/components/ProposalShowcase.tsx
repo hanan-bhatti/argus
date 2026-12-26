@@ -119,7 +119,7 @@ const PIPELINE_NODES: Record<NodeId, PipelineNode> = {
     title: "Verdict & Grad-CAM",
     subtitle: "Visual report",
     detail:
-      "Weights the last EfficientNet-B0 feature maps by the class-score gradient to highlight which regions pushed the CNN score up or down, alongside each branch score.",
+      "Weights the last ConvNeXt-Tiny feature maps by the class-score gradient to highlight which regions pushed the CNN score up or down, alongside each branch score.",
     formula: "L_Grad-CAM = ReLU( Σ_k α_k · A_k )",
     caveat: "Probability estimate, not cryptographic proof of authenticity.",
   },

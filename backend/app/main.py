@@ -36,6 +36,29 @@ def _resolve(path_str: str) -> Path:
     return p if p.is_absolute() else ROOT_DIR / p
 
 
+def _ensure_cnn_checkpoint(ckpt_path: Path) -> None:
+    """Download cnn_best.pt from Google Cloud Storage if missing (e.g. GitHub auto-deploys)."""
+    if ckpt_path.exists():
+        return
+    gcs_uri = os.getenv(
+        "ARGUS_MODEL_GCS_URI",
+        "gs://study-agent-hackathon-artifacts/argus/v2/cnn_best.pt",
+    ).strip()
+    if not gcs_uri.startswith("gs://"):
+        return
+    try:
+        from google.cloud import storage
+
+        bucket_name, blob_name = gcs_uri[5:].split("/", 1)
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        print(f"[INFO] Downloading {gcs_uri} -> {ckpt_path} ...")
+        client = storage.Client()
+        client.bucket(bucket_name).blob(blob_name).download_to_filename(str(ckpt_path))
+        print(f"[INFO] Downloaded CNN checkpoint ({ckpt_path.stat().st_size / (1024*1024):.1f} MB).")
+    except Exception as exc:
+        print(f"[WARN] Could not download CNN checkpoint from {gcs_uri}: {exc}")
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     with open(CONFIG_PATH, "r", encoding="utf-8") as f:
@@ -44,8 +67,10 @@ async def lifespan(_app: FastAPI):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     t_cfg = cfg["training"]["cnn"]
     freq_cfg = cfg["branches"]["frequency"]
+    cnn_ckpt = _resolve(cfg["paths"]["cnn_checkpoint"])
+    _ensure_cnn_checkpoint(cnn_ckpt)
     cnn_model, cnn_loaded = load_cnn_model(
-        _resolve(cfg["paths"]["cnn_checkpoint"]),
+        cnn_ckpt,
         device=device,
         dropout=float(t_cfg.get("dropout", 0.3)),
         backbone_name=t_cfg.get("backbone", "convnext_tiny"),
@@ -110,14 +135,24 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict[str, Any]:
+    backbone = state["cnn"].backbone_name if "cnn" in state else "unknown"
+    fusion_logits = bool(state["fusion"].use_logits) if "fusion" in state else False
+    freq_ver = int(getattr(state["freq"], "version", 0)) if "freq" in state else 0
+    depth_ver = int(getattr(state["depth"], "version", 0)) if "depth" in state else 0
+    is_v2 = backbone == "convnext_tiny" and fusion_logits and freq_ver >= 2 and depth_ver >= 2
     return {
         "status": "ok",
+        "version": "v2" if is_v2 else "v1_or_fallback",
+        "backbone": backbone,
+        "fusion_use_logits": fusion_logits,
         "device": str(state.get("device", "unknown")),
         "models_loaded": {
             "cnn_trained": bool(state.get("cnn_loaded", False)),
             "frequency_trained": bool(state["freq"].loaded) if "freq" in state else False,
+            "frequency_version": freq_ver,
             "depth_midas": bool(state["depth"].midas_loaded) if "depth" in state else False,
             "depth_trained": bool(state["depth"].classifier_loaded) if "depth" in state else False,
+            "depth_version": depth_ver,
             "fusion_trained": bool(state["fusion"].loaded) if "fusion" in state else False,
         },
     }

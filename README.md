@@ -5,16 +5,26 @@ Argus is an explainable, hybrid system that detects AI-generated images by combi
 ## Architecture
 
 - **Frontend (`frontend/`)** — **Next.js** (App Router, TypeScript, Tailwind CSS), ready to deploy on **Vercel**.
-- **Backend (`backend/`)** — **FastAPI** inference server wrapping PyTorch (`EfficientNet-B0` + `MiDaS_small`), 2D FFT frequency analysis, EXIF metadata inspection, logistic regression fusion, and Grad-CAM. Packaged with a `Dockerfile` for **Hugging Face Spaces** or **Google Cloud Run**.
-- **ML Pipeline (`backend/src/`)** — Dataset preparation (40,000 balanced GenImage subset with **BigGAN** held out for unseen-generator evaluation), training, and evaluation scripts.
+- **Backend (`backend/`)** — **FastAPI** inference server wrapping PyTorch (`ConvNeXt-Tiny` + `MiDaS_small`, legacy `EfficientNet-B0` fallback), Hann-windowed 2D FFT + RGB residual analysis (`HistGradientBoosting`), 16-stat depth consistency (`HistGradientBoosting`), EXIF metadata inspection, logit-space logistic regression fusion, and Grad-CAM. Packaged with a `Dockerfile` for **Google Cloud Run**.
+- **ML Pipeline (`backend/src/`)** — Dataset preparation (56,290 balanced images across 10 seen generators + **BigGAN** and **FLUX.1 Schnell** held out for zero-shot unseen evaluation), training, and ablation/CI evaluation scripts.
 - **Colab Notebook (`notebooks/`)** — Ready-to-run Google Colab notebook for training on a free T4 GPU.
 
-## Dataset Plan (40,000 Images + Unseen GAN Test)
+## Dataset Plan (56,290 Images · 10 Seen + 2 Unseen Generators)
 
-| Subset | Real | AI-Generated | Total | Purpose |
-| :--- | :---: | :---: | :---: | :--- |
-| Seen generators (`SD v1.4`, `Midjourney`, `ADM`, `GLIDE`, `Wukong`, `VQDM`) | 20,000 | 20,000 | **40,000** | Stratified 70% / 15% / 15% split (train / val / seen test) |
-| Held-out unseen GAN (**`BigGAN`**) | 2,000 | 2,000 | **4,000** | Zero-shot cross-generator test only (never seen in training or validation) |
+| Subset | Images | Purpose |
+| :--- | :---: | :--- |
+| Seen generators (`SD v1.4`, `SD v1.5`, `Midjourney`, `ADM`, `GLIDE`, `Wukong`, `VQDM`, `SDXL`, `Kandinsky 2.2`, `PixArt-Σ`) | **51,178** | Stratified 70% / 15% / 15% split (`35,812` train / `7,676` val / `7,690` seen test) |
+| Held-out unseen GAN (**`BigGAN`**) | **4,000** | Zero-shot cross-generator test only (never seen in training or validation) |
+| Held-out unseen DiT (**`FLUX.1 Schnell`**) | **1,112** | Zero-shot modern DiT test only (never seen in training or validation) |
+
+## Benchmark Highlights (v1 → v2)
+
+| Split | Model | Accuracy | Recall (AI) | Precision | ROC-AUC |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Unseen BigGAN** (4,000) | v1 Hybrid | 80.1% | 65.0% | 93.1% | 0.960 |
+| **Unseen BigGAN** (4,000) | **v2 Hybrid (`@0.455`)** | **95.0%** | **92.7%** | **97.3%** | **0.989** |
+| **Unseen FLUX** (1,112) | **v2 Hybrid (`@0.455`)** | **87.0%** | **76.3%** | **97.0%** | **0.974** |
+| **Seen Test** (7,690 · 10 gens) | **v2 Hybrid (`@0.50`)** | **97.6%** | **97.5%** | **97.7%** | **0.997** |
 
 ## Quick Start
 

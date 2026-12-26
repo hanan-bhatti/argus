@@ -257,8 +257,14 @@ export async function downloadReportPng(
   ctx.font = `400 13px ${mono}`;
   ctx.fillText("BRANCH SIGNALS", rightX + 24, botTop + 30);
 
+  const cnnName =
+    result.evidence.cnn.backbone === "efficientnet_b0"
+      ? "EfficientNet-B0"
+      : result.evidence.cnn.backbone === "convnext_tiny" || !result.evidence.cnn.backbone
+      ? "ConvNeXt-Tiny"
+      : result.evidence.cnn.backbone;
   const branches = [
-    { label: "CNN (EfficientNet-B0)", score: result.evidence.cnn.score },
+    { label: `CNN (${cnnName})`, score: result.evidence.cnn.score },
     { label: "Frequency (2D FFT)", score: result.evidence.frequency.score },
     { label: "Depth (MiDaS)", score: result.evidence.depth.score },
   ];

@@ -20,7 +20,7 @@ export interface PredictionResult {
   inference_ms: number;
   gradcam_overlay: string;
   evidence: {
-    cnn: { score: number; model_loaded: boolean; summary: string };
+    cnn: { score: number; backbone?: string; model_loaded: boolean; summary: string };
     frequency: {
       score: number;
       high_to_low_energy_ratio: number;
@@ -304,7 +304,7 @@ export default function ResultsPanel({
   const contributions = weights
     ? [
         {
-          label: "CNN (EfficientNet-B0)",
+          label: `CNN (${result.evidence.cnn.backbone === "efficientnet_b0" ? "EfficientNet-B0" : result.evidence.cnn.backbone === "convnext_tiny" || !result.evidence.cnn.backbone ? "ConvNeXt-Tiny" : result.evidence.cnn.backbone})`,
           value: weights.w_cnn * result.evidence.cnn.score,
           detail: `${weights.w_cnn.toFixed(2)} × ${result.evidence.cnn.score.toFixed(2)}`,
         },

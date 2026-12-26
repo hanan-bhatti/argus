@@ -1,4 +1,4 @@
-"""Grad-CAM visual explanation generator for the EfficientNet-B0 branch."""
+"""Grad-CAM visual explanation generator for the Argus CNN branch."""
 
 from __future__ import annotations
 

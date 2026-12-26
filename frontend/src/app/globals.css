@@ -99,6 +99,21 @@ body {
   }
 }
 
+/* Honest indeterminate shimmer during server-side inference */
+@keyframes shimmer-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.progress-shimmer {
+  width: 35%;
+  animation: shimmer-slide 1.2s var(--ease-in-out) infinite;
+}
+
 /* Staggered mount entrance for hero/above-the-fold sections */
 .hero-enter {
   animation: hero-in 480ms var(--ease-out) var(--enter-delay, 0ms) both;
@@ -265,6 +280,11 @@ body {
   }
   .jump-line {
     animation-name: panel-fade-only;
+  }
+  .progress-shimmer {
+    width: 100%;
+    animation: none;
+    opacity: 0.55;
   }
   .roster-row[data-dimmed="true"] {
     transform: none;

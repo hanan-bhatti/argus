@@ -23,14 +23,37 @@ export default function HomePage() {
   const resultsRef = useRef<HTMLElement | null>(null);
   const dragDepthRef = useRef(0);
   const dragInvalidRef = useRef(false);
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const timerRef = useRef<number | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [dragInvalid, setDragInvalid] = useState(false);
   const [dragCount, setDragCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "uploading" | "analyzing">("idle");
+  const [uploadLoaded, setUploadLoaded] = useState(0);
+  const [uploadTotal, setUploadTotal] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PredictionResult | null>(null);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const formatBytes = (bytes: number) =>
+    bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
+  useEffect(() => () => {
+    stopTimer();
+    xhrRef.current?.abort();
+  }, [stopTimer]);
 
   const acceptFile = useCallback(async (selected: File | null) => {
     setError(null);
@@ -160,33 +183,94 @@ export default function HomePage() {
     }
   };
 
-  const handleAnalyze = async () => {
+  const handleCancel = () => {
+    xhrRef.current?.abort();
+    xhrRef.current = null;
+    stopTimer();
+    setLoading(false);
+    setPhase("idle");
+    setUploadLoaded(0);
+    setUploadTotal(0);
+    setElapsedSec(0);
+  };
+
+  const handleAnalyze = () => {
     if (!file || loading) return;
     setLoading(true);
+    setPhase("uploading");
+    setUploadLoaded(0);
+    setUploadTotal(file.size);
+    setElapsedSec(0);
     setError(null);
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch(`${API_URL}/predict`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.detail || `Server returned ${res.status}`);
+    setResult(null);
+
+    const startedAt = performance.now();
+    stopTimer();
+    timerRef.current = window.setInterval(() => {
+      setElapsedSec((performance.now() - startedAt) / 1000);
+    }, 100);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const xhr = new XMLHttpRequest();
+    xhrRef.current = xhr;
+    xhr.open("POST", `${API_URL}/predict`, true);
+
+    // Real upload byte progress (never simulated)
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) {
+        setUploadLoaded(e.loaded);
+        setUploadTotal(e.total);
+        if (e.loaded >= e.total) {
+          setPhase("analyzing");
+        }
       }
-      const data: PredictionResult = await res.json();
-      setResult(data);
-      setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? `${err.message}. Check that the backend is reachable.`
-          : "Analysis failed."
-      );
-    } finally {
+    };
+
+    xhr.upload.onload = () => {
+      setUploadLoaded((prev) => Math.max(prev, uploadTotal || file.size));
+      setPhase("analyzing");
+    };
+
+    xhr.onload = () => {
+      xhrRef.current = null;
+      stopTimer();
       setLoading(false);
-    }
+      setPhase("idle");
+
+      try {
+        const body = JSON.parse(xhr.responseText || "{}");
+        if (xhr.status < 200 || xhr.status >= 300) {
+          throw new Error(body.detail || `Server returned ${xhr.status}`);
+        }
+        setResult(body as PredictionResult);
+        setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth" }), 100);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? `${err.message}. Check that the backend is reachable.`
+            : "Analysis failed."
+        );
+      }
+    };
+
+    xhr.onerror = () => {
+      xhrRef.current = null;
+      stopTimer();
+      setLoading(false);
+      setPhase("idle");
+      setError("Network error while uploading to the backend.");
+    };
+
+    xhr.onabort = () => {
+      xhrRef.current = null;
+      stopTimer();
+      setLoading(false);
+      setPhase("idle");
+    };
+
+    xhr.send(formData);
   };
 
   return (
@@ -385,16 +469,71 @@ export default function HomePage() {
                     disabled={loading}
                     className="press-target rounded-full bg-white text-[#050506] px-7 py-3 text-[14px] font-medium hover:bg-white/85 disabled:opacity-40"
                   >
-                    {loading ? "Checking..." : "Check image"}
+                    {loading
+                      ? phase === "uploading"
+                        ? "Uploading..."
+                        : "Analyzing..."
+                      : "Check image"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="press-target rounded-full border border-white/20 text-white px-6 py-3 text-[14px] hover-brighten"
-                  >
-                    Replace
-                  </button>
+                  {loading ? (
+                    <button
+                      type="button"
+                      onClick={handleCancel}
+                      className="press-target rounded-full border border-white/20 text-[#d4d4d8] px-6 py-3 text-[14px] hover-brighten hover:text-white"
+                    >
+                      Cancel
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="press-target rounded-full border border-white/20 text-white px-6 py-3 text-[14px] hover-brighten"
+                    >
+                      Replace
+                    </button>
+                  )}
                 </div>
+
+                {/* Real-time upload byte progress + honest server analysis status */}
+                {loading && (
+                  <div className="panel-enter space-y-2.5 pt-2" role="status" aria-live="polite">
+                    <div className="flex items-baseline justify-between gap-4 text-[12px] font-mono-num">
+                      <span className="text-[#d4d4d8]">
+                        {phase === "uploading"
+                          ? `Uploading ${formatBytes(uploadLoaded)} / ${formatBytes(uploadTotal)}`
+                          : "Uploaded · Running ConvNeXt-Tiny, FFT & MiDaS on server"}
+                      </span>
+                      <span className="text-white shrink-0">
+                        {phase === "uploading" && uploadTotal > 0
+                          ? `${Math.min(100, Math.round((uploadLoaded / uploadTotal) * 100))}%`
+                          : `${elapsedSec.toFixed(1)}s`}
+                      </span>
+                    </div>
+
+                    <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+                      {phase === "uploading" ? (
+                        <div
+                          className="h-full w-full rounded-full bg-white origin-left transition-transform duration-150"
+                          style={{
+                            transform: `scaleX(${
+                              uploadTotal > 0
+                                ? Math.min(1, uploadLoaded / uploadTotal).toFixed(4)
+                                : "0"
+                            })`,
+                          }}
+                        />
+                      ) : (
+                        <div className="progress-shimmer h-full rounded-full bg-white/80" />
+                      )}
+                    </div>
+
+                    {phase === "analyzing" && elapsedSec >= 4 && (
+                      <p className="text-[11px] text-[#808086]">
+                        Still working — Cloud Run cold starts can take a few extra seconds on the first request.
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ) : (

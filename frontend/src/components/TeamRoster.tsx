@@ -25,11 +25,11 @@ const TEAM: TeamMember[] = [
     avatar: "/images/team/hanan.webp",
     githubUrl: "https://github.com/hanan-bhatti",
     githubHandle: "hanan-bhatti",
-    tags: ["EfficientNet-B0", "Fusion"],
+    tags: ["ConvNeXt-Tiny", "Logit Fusion"],
     stack: "PyTorch · scikit-learn · Colab",
     focus:
-      "Fine-tuned the CNN baseline, fitted the logistic regression fusion model on validation outputs, and owns checkpoints.",
-    built: "Baseline trainer + calibrated fusion weights",
+      "Fine-tuned the ConvNeXt-Tiny backbone with AMP/AdamW, fitted logit-space fusion on validation outputs, and owns checkpoints.",
+    built: "v2 trainer + calibrated logit fusion",
   },
   {
     frame: "02",
@@ -39,11 +39,11 @@ const TEAM: TeamMember[] = [
     avatar: "/images/team/nayab.webp",
     githubUrl: "https://github.com/NayabRajpoot",
     githubHandle: "NayabRajpoot",
-    tags: ["GenImage", "ROC-AUC"],
-    stack: "Python · pandas · Matplotlib",
+    tags: ["GenImage+", "FLUX & BigGAN"],
+    stack: "Python · pandas · HF Datasets",
     focus:
-      "Assembled the balanced GenImage subset, held out BigGAN for unseen-generator tests, and ran precision/recall/AUC checks.",
-    built: "Stratified splits + BigGAN benchmark report",
+      "Built the 56,290-image balanced dataset (10 seen generators + held-out BigGAN & FLUX) and ran ROC-AUC, ECE, and bootstrap CI evaluations.",
+    built: "12-generator splits + ablation report",
   },
   {
     frame: "03",
@@ -53,11 +53,11 @@ const TEAM: TeamMember[] = [
     avatar: "/images/team/haseeb.webp",
     githubUrl: "https://github.com/HaseebAhmad6945",
     githubHandle: "HaseebAhmad6945",
-    tags: ["2D FFT", "MiDaS"],
+    tags: ["Hann FFT", "MiDaS + HistGB"],
     stack: "NumPy FFT · OpenCV · MiDaS",
     focus:
-      "Built the 2D Fourier log-magnitude spectrum features and monocular depth edge-agreement branch for 3D checks.",
-    built: "Spectral energy ratio + depth edge score",
+      "Built the v2 Hann-windowed RGB+FFT spectral branch and 16-stat MiDaS depth branch scored with HistGradientBoosting.",
+    built: "v2 spectral & depth branches (98.2% / 95.9% BigGAN recall)",
   },
   {
     frame: "04",
