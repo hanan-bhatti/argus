@@ -130,7 +130,7 @@ export default function Footer() {
             <p className="text-[#a1a1a6]">Spring 2025 – Spring 2029</p>
             <p className="text-[#a1a1a6]">Supervisor: Miss Nimra</p>
             <p className="text-[#808086] text-[13px] pt-1 leading-[1.55]">
-              Scores are probabilistic estimates, not proof of authenticity.
+              Results are estimates, not proof.
             </p>
           </div>
         </div>

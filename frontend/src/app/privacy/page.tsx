@@ -5,7 +5,7 @@ import ArgusLogo from "@/components/ArgusLogo";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Argus",
+  title: "Privacy Policy | Argus",
   description: "How Argus handles uploaded images and data.",
 };
 
@@ -50,7 +50,7 @@ export default function PrivacyPage() {
               1. Uploaded images are not stored
             </h2>
             <p className="text-[#b4b4b8]">
-              When you upload an image, your browser validates its file signature locally and sends it to the Argus inference API on Google Cloud Run. The image is decoded and analyzed strictly in memory to generate the score, Grad-CAM heatmap, FFT spectrum, depth map, and metadata summary. Uploaded images are <span className="text-white">not saved to a database, published, shared, or used to train models</span>.
+              When you upload an image, your browser checks the file type and sends it to the Argus server. The image is analyzed in memory and returned with your results. Uploaded images are <span className="text-white">not saved, shared, or used to train models</span>.
             </p>
           </section>
 
@@ -68,7 +68,7 @@ export default function PrivacyPage() {
               3. Server logs & cookies
             </h2>
             <p className="text-[#b4b4b8]">
-              We do not require accounts, do not run advertising trackers, and do not set third-party tracking cookies. Hosting providers (Vercel and Google Cloud Run) may keep brief, standard operational logs (such as timestamps, HTTP status codes, and latency) for security and reliability.
+              Argus does not require an account, run ad trackers, or set third-party cookies. Our hosting providers may keep brief server logs (timestamps, status codes, and response times) to keep the site reliable.
             </p>
           </section>
 

@@ -501,7 +501,7 @@ export default function HomePage() {
                       <span className="text-[#d4d4d8]">
                         {phase === "uploading"
                           ? `Uploading ${formatBytes(uploadLoaded)} / ${formatBytes(uploadTotal)}`
-                          : "Uploaded · Running ConvNeXt-Tiny, FFT & MiDaS on server"}
+                          : "Analyzing image..."}
                       </span>
                       <span className="text-white shrink-0">
                         {phase === "uploading" && uploadTotal > 0
@@ -526,12 +526,6 @@ export default function HomePage() {
                         <div className="progress-shimmer h-full rounded-full bg-white/80" />
                       )}
                     </div>
-
-                    {phase === "analyzing" && elapsedSec >= 4 && (
-                      <p className="text-[11px] text-[#808086]">
-                        Still working — Cloud Run cold starts can take a few extra seconds on the first request.
-                      </p>
-                    )}
                   </div>
                 )}
               </div>
@@ -584,7 +578,7 @@ export default function HomePage() {
         )}
 
         <p className="mt-5 text-[12px] text-[#808086]">
-          Argus can make mistakes. Results are probabilistic estimates, not proof—always double-check important images from their original source.
+          Argus can make mistakes. Check important images against their original source.
         </p>
       </section>
 

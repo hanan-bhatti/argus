@@ -5,7 +5,7 @@ import ArgusLogo from "@/components/ArgusLogo";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Argus",
+  title: "Terms of Service | Argus",
   description: "Terms and acceptable use for Argus AI-generated image detection.",
 };
 
@@ -47,10 +47,10 @@ export default function TermsPage() {
         <div className="mt-12 space-y-10 border-t border-white/10 pt-10 text-[15px] text-[#d4d4d8] leading-[1.7]">
           <section>
             <h2 className="text-[18px] font-medium text-white mb-2">
-              1. Probabilistic results — Argus can make mistakes
+              1. Argus can make mistakes
             </h2>
             <p className="text-[#b4b4b8]">
-              Detection scores, heatmaps, and verdicts are <span className="text-white">probabilistic estimates, not proof of authenticity</span>. Real photos (especially heavily compressed, filtered, or screenshot images) can be flagged as AI, and newer AI-generated images can be missed. Do not rely on Argus alone for legal, journalistic, academic integrity, or high-stakes decisions.
+              Every result is an estimate, not proof. Real photos can be flagged as AI, especially after heavy compression or screenshots, and newer AI images can be missed. Do not rely on Argus alone for legal, journalistic, or academic decisions.
             </p>
           </section>
 
